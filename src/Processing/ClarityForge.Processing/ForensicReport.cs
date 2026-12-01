@@ -61,6 +61,19 @@ public sealed class ForensicReport
     public required string OutputSha256 { get; set; }
     public string? OutputCodec { get; set; }
 
+    // Frame-level cryptographic provenance (SHA3-256 chain over decoded PCM)
+    public string? InputFrameHashAlgorithm { get; set; }
+    public string? InputFrameChainHead { get; set; }
+    public long? InputFramesHashed { get; set; }
+    public string? OutputFrameChainHead { get; set; }
+    public long? OutputFramesHashed { get; set; }
+
+    /// <summary>Path to the append-only hash-chained audit log (.audit.jsonl), when written.</summary>
+    public string? AuditLogPath { get; set; }
+
+    /// <summary>True when the forensic evidence payload was embedded in the output container.</summary>
+    public bool? EvidenceEmbeddedInOutput { get; set; }
+
     // Measurements
     public AnalysisSnapshot? Before { get; set; }
     public AnalysisSnapshot? After { get; set; }

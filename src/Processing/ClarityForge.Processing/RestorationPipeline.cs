@@ -1,9 +1,13 @@
 using System;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using AudioForge.Analysis;
+using AudioForge.Core.Provenance;
 using AudioForge.IO;
 using AudioForge.IO.Codecs;
 
@@ -53,10 +57,30 @@ public sealed class RestorationPipeline
         if (readCodec is null || !readCodec.CanRead)
             throw new NotSupportedException($"No readable codec for: {inputPath}");
 
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+
+        // Append-only hash-chained audit trail alongside the output.
+        using var audit = _options.WriteAuditTrail
+            ? new AuditLog(Path.GetFullPath(outputPath) + ".audit.jsonl")
+            : null;
+        string? auditPath = audit?.Path;
+
         progress?.Report(new(PipelineStage.Reading, "Decoding input", 0));
 
-        var (samples, channels, sampleRate, totalFrames) =
+        var (samples, channels, sampleRate, totalFrames, inputProv) =
             await ReadAllSamplesAsync(inputPath, cancellationToken);
+
+        audit?.Record("ingest", "pipeline", new
+        {
+            inputPath = Path.GetFullPath(inputPath),
+            sha256 = inputSha,
+            codec = trust?.CodecName,
+            backend = trust?.Backend,
+            verifiedDecoder = trust?.VerifiedDecoder,
+            sampleRate,
+            channels,
+            totalFrames,
+        });
 
         progress?.Report(new(PipelineStage.Analysing, "Pre-analysis", 0.1));
         var before = Snapshot(samples, channels, sampleRate, cancellationToken);
@@ -75,6 +99,10 @@ public sealed class RestorationPipeline
             OutputSha256 = "",
             OutputCodec = null,
             Before = before,
+            InputFrameHashAlgorithm = inputProv.Algorithm,
+            InputFrameChainHead = inputProv.ChainHeadHash,
+            InputFramesHashed = inputProv.FramesHashed,
+            AuditLogPath = auditPath,
         };
 
         // ---- Process chain (fixed order) ----
@@ -99,6 +127,7 @@ public sealed class RestorationPipeline
             {
                 var stats = proc.Process(samples, channels, sampleRate, cancellationToken);
                 report.Chain.Add(new ProcessRecord { Id = proc.Id, Name = proc.Name, Stats = stats });
+                audit?.Record("process.apply", proc.Id, new { name = proc.Name, applied = true, stats });
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -108,31 +137,64 @@ public sealed class RestorationPipeline
                     Id = proc.Id, Name = proc.Name,
                     Stats = new Dictionary<string, object?> { ["error"] = ex.Message },
                 });
+                audit?.Record("process.apply", proc.Id, new { name = proc.Name, applied = false, error = ex.Message });
             }
         }
+
+        // Frame-chain hash of the processed PCM — proves what the encoders saw.
+        var outHasher = new FrameChainHasher();
+        outHasher.SetFormat(sampleRate, channels);
+        outHasher.ProcessAll(samples);
+        var outputProv = outHasher.Finish();
+        report.OutputFrameChainHead = outputProv.ChainHeadHash;
+        report.OutputFramesHashed = outputProv.FramesHashed;
 
         progress?.Report(new(PipelineStage.Analysing, "Post-analysis", 0.72));
         report.After = Snapshot(samples, channels, sampleRate, cancellationToken);
 
         // ---- Encode ----
         progress?.Report(new(PipelineStage.Writing, "Writing output", 0.8));
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
 
         var outCodec = CodecManager.GetCodecForExtension(outputPath);
         if (outCodec is null || !outCodec.CanWrite)
             throw new NotSupportedException($"No writable codec for: {outputPath}");
 
         var outStream = CreateOutputStream(samples, channels, sampleRate, totalFrames);
-        await outCodec.WriteAsync(outputPath, outStream, cancellationToken);
+
+        // WAV outputs get the forensic evidence payload embedded: BWF bext
+        // coding history + a CFGR chunk carrying the reproducible chain JSON.
+        WavMetadata? wavMeta = null;
+        if (_options.EmbedEvidenceInOutput && outCodec is WavCodec)
+        {
+            wavMeta = BuildWavMetadata(report);
+            report.EvidenceEmbeddedInOutput = true;
+        }
+
+        if (outCodec is WavCodec wavCodec)
+            await wavCodec.WriteAsync(outputPath, outStream, wavMeta,
+                _options.OutputBitDepth, false, DitherMode.Tpdf, cancellationToken);
+        else
+            await outCodec.WriteAsync(outputPath, outStream, cancellationToken);
         report.OutputCodec = outCodec.Name;
 
         report.OutputSha256 = await Sha256FileAsync(outputPath, cancellationToken);
+
+        audit?.Record("export", "pipeline", new
+        {
+            outputPath = Path.GetFullPath(outputPath),
+            sha256 = report.OutputSha256,
+            codec = outCodec.Name,
+            bitDepth = outCodec is WavCodec ? _options.OutputBitDepth : (int?)null,
+            evidenceEmbedded = report.EvidenceEmbeddedInOutput,
+        });
+
         progress?.Report(new(PipelineStage.Complete, "Done", 1.0));
         return report;
     }
 
-    /// <summary>Decodes a file fully into an interleaved float buffer.</summary>
-    private static async Task<(float[] Samples, int Channels, int SampleRate, long TotalFrames)>
+    /// <summary>Decodes a file fully into an interleaved float buffer,
+    /// hashing the decoded PCM into a tamper-evident frame chain.</summary>
+    private static async Task<(float[] Samples, int Channels, int SampleRate, long TotalFrames, ProvenanceSummary InputProv)>
         ReadAllSamplesAsync(string path, CancellationToken ct)
     {
         using var stream = await CodecManager.ReadAsync(path, ct);
@@ -144,6 +206,9 @@ public sealed class RestorationPipeline
             throw new NotSupportedException(
                 $"File too large for in-memory processing: {totalFrames} frames.");
 
+        var hasher = new FrameChainHasher();
+        hasher.SetFormat(sampleRate, channels);
+
         var buffer = new float[(int)(totalFrames * channels)];
         int filled = 0;
         var scratch = new float[1 << 18]; // frames per read
@@ -153,13 +218,86 @@ public sealed class RestorationPipeline
             int frames = stream.ReadFramesInto(scratch,
                 Math.Min(scratch.Length / channels, (buffer.Length - filled) / channels));
             if (frames <= 0) break;
+            hasher.ProcessBlock(scratch.AsSpan(0, frames * channels));
             Array.Copy(scratch, 0, buffer, filled, frames * channels);
             filled += frames * channels;
         }
         if (filled < buffer.Length)
             Array.Resize(ref buffer, filled);
-        return (buffer, channels, sampleRate, totalFrames);
+        var prov = hasher.Finish();
+        hasher.Dispose();
+        return (buffer, channels, sampleRate, totalFrames, prov);
     }
+
+    /// <summary>
+    /// Builds the forensic evidence payload embedded in WAV outputs:
+    /// BWF bext coding history + LIST-INFO tags + a CFGR chunk carrying the
+    /// reproducible processing chain as JSON.
+    /// </summary>
+    private static WavMetadata BuildWavMetadata(ForensicReport report)
+    {
+        var chainJson = JsonSerializer.SerializeToNode(report.Chain, JsonOpts);
+        var beforeJson = JsonSerializer.SerializeToNode(report.Before, JsonOpts);
+        var afterJson = JsonSerializer.SerializeToNode(report.After, JsonOpts);
+
+        var evidence = new JsonObject
+        {
+            ["tool"] = report.Tool,
+            ["version"] = report.ToolVersion,
+            ["timestampUtc"] = report.TimestampUtc,
+            ["input"] = new JsonObject
+            {
+                ["path"] = report.InputPath,
+                ["sha256"] = report.InputSha256,
+                ["decoder"] = report.DecoderName,
+                ["backend"] = report.DecoderBackend,
+                ["verifiedDecoder"] = report.DecoderVerified,
+            },
+            ["format"] = new JsonObject
+            {
+                ["sampleRate"] = report.SampleRate,
+                ["channels"] = report.Channels,
+                ["durationSeconds"] = report.DurationSeconds,
+            },
+            ["frameHash"] = new JsonObject
+            {
+                ["algorithm"] = report.InputFrameHashAlgorithm,
+                ["inputChainHead"] = report.InputFrameChainHead,
+                ["outputChainHead"] = report.OutputFrameChainHead,
+                ["inputFrames"] = report.InputFramesHashed,
+                ["outputFrames"] = report.OutputFramesHashed,
+            },
+            ["chain"] = chainJson,
+            ["before"] = beforeJson,
+            ["after"] = afterJson,
+        };
+
+        var processList = report.Chain.Count > 0
+            ? string.Join(">", report.Chain.Select(c => c.Id))
+            : "none";
+
+        var md = new WavMetadata
+        {
+            Software = $"{report.Tool} {report.ToolVersion}",
+            Bext = new BextInfo
+            {
+                Description = Path.GetFileName(report.InputPath),
+                Originator = report.Tool,
+                OriginatorReference = report.InputSha256,
+                CodingHistory = $"{report.Tool}:{processList}",
+            },
+        };
+        md.InfoTags["INAM"] = Path.GetFileNameWithoutExtension(report.InputPath) ?? "audio";
+        md.InfoTags["ICMT"] = $"Restored by {report.Tool} {report.ToolVersion}";
+        md.ExtraChunks.Add(("CFGR",
+            Encoding.UTF8.GetBytes(evidence.ToJsonString())));
+        return md;
+    }
+
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
 
     /// <summary>Wraps a processed buffer as a readable AudioStream for encoders.</summary>
     private static AudioStream CreateOutputStream(

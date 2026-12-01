@@ -24,6 +24,25 @@ public sealed class RestorationOptions
     /// <summary>Output file extension (default ".wav" — lossless evidence grade).</summary>
     public string OutputExtension { get; set; } = ".wav";
 
+    /// <summary>
+    /// Output bit depth for WAV writes (default 24 — forensic delivery grade
+    /// with TPDF dither). Ignored by codecs without depth control.
+    /// </summary>
+    public int OutputBitDepth { get; set; } = 24;
+
+    /// <summary>
+    /// Embed the forensic evidence payload (BWF bext + CFGR chain JSON) into
+    /// WAV outputs. Default true; only applies when the output codec is WAV.
+    /// </summary>
+    public bool EmbedEvidenceInOutput { get; set; } = true;
+
+    /// <summary>
+    /// Write an append-only hash-chained audit log
+    /// (<c>&lt;output&gt;.audit.jsonl</c>) recording ingest, every process
+    /// applied, and export. Default true.
+    /// </summary>
+    public bool WriteAuditTrail { get; set; } = true;
+
     /// <summary>Preset: the standard Phase-1 restoration chain.</summary>
     public static RestorationOptions Standard() => new()
     {
