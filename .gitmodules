@@ -1,0 +1,3 @@
+[submodule "src/AudioForge.SoundEngine"]
+	path = src/AudioForge.SoundEngine
+	url = https://github.com/stephenwhite688/AudioForge-SoundEngine.git

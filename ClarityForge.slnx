@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/AudioForge.SoundEngine/" />
+  <Folder Name="/src/AudioForge.SoundEngine/src/" />
+  <Folder Name="/src/AudioForge.SoundEngine/src/Sound Engine/">
+    <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.Analysis/AudioForge.Analysis.csproj" />
+    <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.Backend.Wasapi/AudioForge.Backend.Wasapi.csproj" />
+    <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.Core/AudioForge.Core.csproj" />
+    <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.DSP/AudioForge.DSP.csproj" />
+    <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.Effects/AudioForge.Effects.csproj" />
+    <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.Engine/AudioForge.Engine.csproj" />
+    <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.IO.Codecs/AudioForge.IO.Codecs.csproj" />
+    <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.IO/AudioForge.IO.csproj" />
+    <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.Mixing/AudioForge.Mixing.csproj" />
+    <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.Visualization/AudioForge.Visualization.csproj" />
+  </Folder>
+  <Folder Name="/src/UI/">
+    <Project Path="src/UI/ClarityForge.UI.csproj" />
+  </Folder>
+</Solution>
