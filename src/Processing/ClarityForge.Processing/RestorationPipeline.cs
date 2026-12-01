@@ -111,6 +111,7 @@ public sealed class RestorationPipeline
             (_options.Declip, "declip"),
             (_options.Declick, "declick"),
             (_options.Dehum, "dehum"),
+            (_options.Dehiss, "dehiss"),
             (_options.Loudness, "loudnorm"),
         };
 

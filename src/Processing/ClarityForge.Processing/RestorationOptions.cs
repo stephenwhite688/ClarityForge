@@ -18,6 +18,9 @@ public sealed class RestorationOptions
     /// <summary>De-hum settings, or null to skip.</summary>
     public DehumProcessor? Dehum { get; set; }
 
+    /// <summary>Spectral-subtraction de-hiss settings, or null to skip (Phase 2).</summary>
+    public DehissProcessor? Dehiss { get; set; }
+
     /// <summary>Loudness normalisation settings, or null to skip.</summary>
     public LoudnessNormalizeProcessor? Loudness { get; set; }
 
