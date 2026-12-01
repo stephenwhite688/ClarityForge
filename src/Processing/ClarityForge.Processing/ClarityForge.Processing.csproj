@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ClarityForge.Processing</RootNamespace>
+    <AssemblyName>ClarityForge.Processing</AssemblyName>
+    <Version>0.1.0</Version>
+    <Description>Audio forensics and restoration processing pipeline for ClarityForge.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.DSP\AudioForge.DSP.csproj" />
+    <ProjectReference Include="..\..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.IO.Codecs\AudioForge.IO.Codecs.csproj" />
+    <ProjectReference Include="..\..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.Analysis\AudioForge.Analysis.csproj" />
+  </ItemGroup>
+
+</Project>

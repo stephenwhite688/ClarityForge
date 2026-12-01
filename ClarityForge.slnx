@@ -14,6 +14,9 @@
     <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.Mixing/AudioForge.Mixing.csproj" />
     <Project Path="src/AudioForge.SoundEngine/src/Sound Engine/AudioForge.Visualization/AudioForge.Visualization.csproj" />
   </Folder>
+  <Folder Name="/src/Processing/">
+    <Project Path="src/Processing/ClarityForge.Processing/ClarityForge.Processing.csproj" />
+  </Folder>
   <Folder Name="/src/UI/">
     <Project Path="src/UI/ClarityForge.UI.csproj" />
   </Folder>

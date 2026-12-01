@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using AudioForge.Analysis;
+using AudioForge.IO.Codecs;
+
+namespace ClarityForge.Processing;
+
+/// <summary>
+/// One step in the forensic chain — what ran, with which parameters,
+/// and what it reported.
+/// </summary>
+public sealed class ProcessRecord
+{
+    public required string Id { get; init; }
+    public required string Name { get; init; }
+    public required IDictionary<string, object?> Stats { get; init; }
+}
+
+/// <summary>Measurement snapshot taken before or after the chain.</summary>
+public sealed class AnalysisSnapshot
+{
+    public double? IntegratedLufs { get; set; }
+    public double? MaxShortTermLufs { get; set; }
+    public double? LraLufs { get; set; }
+    public double? TruePeakDbTp { get; set; }
+    public double? SamplePeakDbfs { get; set; }
+    public double? HumFundamentalHz { get; set; }
+    public double? HumConfidence { get; set; }
+    public int? HumHarmonics { get; set; }
+    public long? ClippedSamples { get; set; }
+    public int? LongestClipRunFrames { get; set; }
+    public double? NoiseFloorDb { get; set; }
+}
+
+/// <summary>
+/// The forensic report: a self-contained record of what was done to a
+/// file — hashes, decoder provenance, measurements before and after,
+/// and every process applied with its parameters and statistics.
+/// Serialises to JSON via <see cref="ToJson"/>.
+/// </summary>
+public sealed class ForensicReport
+{
+    public string Tool { get; set; } = "ClarityForge";
+    public string ToolVersion { get; set; } = typeof(ForensicReport).Assembly.GetName().Version?.ToString() ?? "0.1.0";
+    public DateTimeOffset TimestampUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    // Input provenance
+    public required string InputPath { get; set; }
+    public required string InputSha256 { get; set; }
+    public string? DecoderName { get; set; }
+    public string? DecoderBackend { get; set; }
+    public bool? DecoderVerified { get; set; }
+    public required int SampleRate { get; set; }
+    public required int Channels { get; set; }
+    public required double DurationSeconds { get; set; }
+
+    // Output provenance
+    public required string OutputPath { get; set; }
+    public required string OutputSha256 { get; set; }
+    public string? OutputCodec { get; set; }
+
+    // Measurements
+    public AnalysisSnapshot? Before { get; set; }
+    public AnalysisSnapshot? After { get; set; }
+
+    // Chain
+    public List<ProcessRecord> Chain { get; set; } = new();
+    public List<string> Warnings { get; set; } = new();
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
+
+    public void SaveTo(string path) => System.IO.File.WriteAllText(path, ToJson());
+}
