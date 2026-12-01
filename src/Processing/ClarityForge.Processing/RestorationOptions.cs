@@ -46,6 +46,14 @@ public sealed class RestorationOptions
     /// </summary>
     public bool WriteAuditTrail { get; set; } = true;
 
+    /// <summary>
+    /// Run pre-processing authenticity checks (container forensics, MP3
+    /// frame analysis, splice detection, ENF extraction) and embed the
+    /// findings in the report. The PCM analyses add noticeable time on long
+    /// files; disable for bulk throughput runs. Default true.
+    /// </summary>
+    public bool RunAuthenticityChecks { get; set; } = true;
+
     /// <summary>Preset: the standard Phase-1 restoration chain.</summary>
     public static RestorationOptions Standard() => new()
     {

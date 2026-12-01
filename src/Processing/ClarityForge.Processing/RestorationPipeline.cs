@@ -85,6 +85,14 @@ public sealed class RestorationPipeline
         progress?.Report(new(PipelineStage.Analysing, "Pre-analysis", 0.1));
         var before = Snapshot(samples, channels, sampleRate, cancellationToken);
 
+        AuthenticityReport? authenticity = null;
+        if (_options.RunAuthenticityChecks)
+        {
+            progress?.Report(new(PipelineStage.Analysing, "Authenticity checks", 0.12));
+            authenticity = AuthenticityAnalysis.Run(
+                inputPath, samples, channels, sampleRate, cancellationToken);
+        }
+
         var report = new ForensicReport
         {
             InputPath = Path.GetFullPath(inputPath),
@@ -99,6 +107,7 @@ public sealed class RestorationPipeline
             OutputSha256 = "",
             OutputCodec = null,
             Before = before,
+            Authenticity = authenticity,
             InputFrameHashAlgorithm = inputProv.Algorithm,
             InputFrameChainHead = inputProv.ChainHeadHash,
             InputFramesHashed = inputProv.FramesHashed,

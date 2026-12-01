@@ -78,6 +78,9 @@ public sealed class ForensicReport
     public AnalysisSnapshot? Before { get; set; }
     public AnalysisSnapshot? After { get; set; }
 
+    /// <summary>Authenticity findings on the input (container, splice, ENF).</summary>
+    public AuthenticityReport? Authenticity { get; set; }
+
     // Chain
     public List<ProcessRecord> Chain { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
