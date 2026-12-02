@@ -48,6 +48,8 @@ namespace ClarityForge.Cli
                     "index" => await IndexAsync(args[1..]),
                     "query" => await QueryAsync(args[1..]),
                     "cqt" => await CqtAsync(args[1..]),
+                    "speakers" => await SpeakersAsync(args[1..]),
+                    "match" => await MatchAsync(args[1..]),
                     _ => Unknown(args[0]),
                 };
             }
@@ -76,6 +78,8 @@ namespace ClarityForge.Cli
                 index   <input> [outPrefix]          build acoustic event index (JSON+CSV)
                 query   <index.json> [filters]       search an event index
                 cqt     <input> [seconds]            constant-Q tonal peak listing
+                speakers <input>                    index speech segments as voiceprints
+                match   <enrol.wav> <search.wav>    rank segments by speaker similarity
 
                 --chain name,name,...   processors (default: declip,declick,dehum,loudness)
                 --set proc.Prop=value   override a processor parameter
@@ -381,6 +385,47 @@ namespace ClarityForge.Cli
             }
             if (filled < buffer.Length) Array.Resize(ref buffer, filled);
             return (buffer, channels, sampleRate);
+        }
+
+        /// <summary>Indexes speech segments as voiceprints and lists them.</summary>
+        private static async Task<int> SpeakersAsync(string[] args)
+        {
+            if (args.Length < 1) { PrintUsage(); return 1; }
+            var (samples, channels, sampleRate) = await ReadAllAsync(args[0]);
+            var segs = AudioForge.Analysis.SpeakerIndexer.Index(samples, channels, sampleRate);
+            Console.WriteLine($"{segs.Count} speech segment(s) indexed:");
+            foreach (var s in segs)
+            {
+                var p = s.Print;
+                Console.WriteLine($"  #{s.SegmentIndex}  {p.StartSeconds,8:F2}s +{p.DurationSeconds,5:F2}s" +
+                    $"  f0={p.MedianPitchHz,6:F1}Hz cv={p.PitchCv:F2} voiced={p.VoicedFraction:P0}" +
+                    $"  centroid={p.SpectralCentroidHz,6:F0}Hz flat={p.SpectralFlatness:F2}");
+            }
+            return 0;
+        }
+
+        /// <summary>Ranks speech segments in a search file by similarity to an enrolment clip.</summary>
+        private static async Task<int> MatchAsync(string[] args)
+        {
+            if (args.Length < 2) { PrintUsage(); return 1; }
+            // Enrolment: use the whole file (or first 5 s) as the reference voice.
+            var (es, ec, esr) = await ReadAllAsync(args[0]);
+            int eFrames = Math.Min(es.Length / ec, 5 * esr);
+            var enrolPrint = AudioForge.Analysis.SpeakerIndexer.ComputePrint(
+                es, ec, esr, 0, (double)eFrames / esr);
+
+            var (ss, sc, ssr) = await ReadAllAsync(args[1]);
+            var index = AudioForge.Analysis.SpeakerIndexer.Index(ss, sc, ssr);
+            var hits = AudioForge.Analysis.SpeakerIndexer.Match(enrolPrint, index, maxDistance: 0.6);
+            Console.WriteLine($"enrolment f0={enrolPrint.MedianPitchHz:F1}Hz centroid={enrolPrint.SpectralCentroidHz:F0}Hz");
+            Console.WriteLine($"{hits.Count} match(es) within distance 0.6:");
+            foreach (var (seg, dist) in hits.Take(50))
+            {
+                var p = seg.Print;
+                Console.WriteLine($"  {p.StartSeconds,8:F2}s +{p.DurationSeconds,5:F2}s  dist={dist:F3}" +
+                    $"  f0={p.MedianPitchHz,6:F1}Hz centroid={p.SpectralCentroidHz,6:F0}Hz");
+            }
+            return 0;
         }
 
         private static string Sanitize(string s) =>
