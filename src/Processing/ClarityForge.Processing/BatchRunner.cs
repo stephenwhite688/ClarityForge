@@ -49,10 +49,12 @@ public sealed class BatchRunner
     /// <param name="options">Restoration chain.</param>
     /// <param name="searchPattern">File pattern (default "*").</param>
     /// <param name="reportSuffix">Suffix for report files (default ".forensic.json").</param>
+    /// <param name="writeDossiers">Also write a self-contained HTML forensic dossier per file (default true).</param>
     public async Task<BatchSummary> RunAsync(
         string inputDir, string outputDir, RestorationOptions options,
         string searchPattern = "*",
         string reportSuffix = ".forensic.json",
+        bool writeDossiers = true,
         IProgress<PipelineProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -85,6 +87,11 @@ public sealed class BatchRunner
                 string reportPath = Path.ChangeExtension(output, null) + reportSuffix;
                 Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
                 report.SaveTo(reportPath);
+                if (writeDossiers)
+                {
+                    string dossierPath = Path.ChangeExtension(reportPath, ".dossier.html");
+                    ForensicDossier.Write(report, dossierPath);
+                }
                 summary.Succeeded++;
                 summary.Items.Add(new BatchItemResult(input, output, true, null, report));
             }
