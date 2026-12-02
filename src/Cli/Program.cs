@@ -72,22 +72,40 @@ namespace ClarityForge.Cli
                 batch   <inDir> <outDir> [flags]     process every supported file
 
                 --chain name,name,...   processors (default: declip,declick,dehum,loudness)
+                --set proc.Prop=value   override a processor parameter
+                                       (repeatable; e.g. --set dehum.FundamentalHz=100)
                 --no-<extra>            disable an extra output
                 extras: auth residual stoi events audit evidence dossier spectrograms
                 """);
         }
+
+        private static readonly Dictionary<string, string> ProcessorProps = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["declip"] = nameof(RestorationOptions.Declip),
+            ["declick"] = nameof(RestorationOptions.Declick),
+            ["spectralrepair"] = nameof(RestorationOptions.SpectralRepair),
+            ["dehum"] = nameof(RestorationOptions.Dehum),
+            ["dehiss"] = nameof(RestorationOptions.Dehiss),
+            ["dereverb"] = nameof(RestorationOptions.Dereverb),
+            ["comb"] = nameof(RestorationOptions.AdaptiveComb),
+            ["whisper"] = nameof(RestorationOptions.WhisperBoost),
+            ["bwext"] = nameof(RestorationOptions.BandwidthExtension),
+            ["loudness"] = nameof(RestorationOptions.Loudness),
+        };
 
         /// <summary>Parses flags into a RestorationOptions.</summary>
         private static RestorationOptions ParseOptions(string[] flags, string? defaultChain = null)
         {
             var chain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var sets = new List<string>();
             string? chainArg = defaultChain;
 
             for (int i = 0; i < flags.Length; i++)
             {
                 string f = flags[i];
                 if (f == "--chain" && i + 1 < flags.Length) chainArg = flags[++i];
+                else if (f == "--set" && i + 1 < flags.Length) sets.Add(flags[++i]);
                 else if (f.StartsWith("--no-", StringComparison.Ordinal))
                     disabled.Add(f[5..]);
                 else if (f.StartsWith("--", StringComparison.Ordinal))
@@ -106,7 +124,7 @@ namespace ClarityForge.Cli
             bool On(string key) => chain.Contains(key) && !disabled.Contains(key);
             bool Extra(string key) => !disabled.Contains(key);
 
-            return new RestorationOptions
+            var o = new RestorationOptions
             {
                 Declip = On("declip") ? new DeclipProcessor() : null,
                 Declick = On("declick") ? new DeclickProcessor() : null,
@@ -126,6 +144,38 @@ namespace ClarityForge.Cli
                 EmbedEvidenceInOutput = Extra("evidence"),
                 GenerateSpectrograms = Extra("spectrograms"),
             };
+            ApplySets(o, sets);
+            return o;
+        }
+
+        /// <summary>Applies "proc.Prop=value" overrides via reflection.</summary>
+        private static void ApplySets(RestorationOptions o, List<string> sets)
+        {
+            foreach (var s in sets)
+            {
+                int eq = s.IndexOf('=');
+                int dot = s.IndexOf('.');
+                if (eq <= 0 || dot <= 0 || dot > eq)
+                    throw new ArgumentException($"bad --set '{s}' (want proc.Prop=value)");
+                string procKey = s[..dot].Trim();
+                string propName = s[(dot + 1)..eq].Trim();
+                string valStr = s[(eq + 1)..].Trim();
+                if (!ProcessorProps.TryGetValue(procKey, out var optProp))
+                    throw new ArgumentException($"unknown processor '{procKey}' in --set");
+
+                var proc = typeof(RestorationOptions).GetProperty(optProp)?.GetValue(o);
+                if (proc is null)
+                    throw new ArgumentException($"processor '{procKey}' is not enabled");
+                var prop = proc.GetType().GetProperty(propName,
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.IgnoreCase)
+                    ?? throw new ArgumentException($"unknown property '{propName}' on {procKey}");
+                object? val = prop.PropertyType == typeof(string)
+                    ? valStr
+                    : System.ComponentModel.TypeDescriptor.GetConverter(prop.PropertyType)
+                        .ConvertFromString(valStr);
+                prop.SetValue(proc, val);
+            }
         }
 
         private static async Task<int> RestoreAsync(string[] args)
