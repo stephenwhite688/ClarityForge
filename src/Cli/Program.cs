@@ -1,0 +1,223 @@
+using ClarityForge.Processing;
+using ClarityForge.Processing.Processors;
+
+// ClarityForge CLI — scripted access to the forensic restoration pipeline.
+//
+//   clarityforge restore <input> <output> [--chain a,b,c] [--no-auth] ...
+//   clarityforge compare <input> <outdir> --a "declip,dehum" --b "declip,dehum,dehiss,dereverb"
+//   clarityforge batch   <inputDir> <outDir> [same chain flags]
+//
+// Chain flags: declip declick spectralrepair dehum dehiss dereverb comb
+//              whisper bwext loudness
+// Extra flags (default on where sensible): auth residual stoi events audit
+//              evidence dossier spectrograms
+
+return await ClarityForge.Cli.Cli.RunAsync(args);
+
+namespace ClarityForge.Cli
+{
+    internal static class Cli
+    {
+        private static readonly HashSet<string> ChainNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "declip", "declick", "spectralrepair", "dehum", "dehiss",
+            "dereverb", "comb", "whisper", "bwext", "loudness",
+        };
+
+        private static readonly HashSet<string> ExtraNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "auth", "residual", "stoi", "events", "audit", "evidence",
+            "dossier", "spectrograms",
+        };
+
+        public static async Task<int> RunAsync(string[] args)
+        {
+            if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
+            {
+                PrintUsage();
+                return args.Length == 0 ? 1 : 0;
+            }
+
+            try
+            {
+                return args[0].ToLowerInvariant() switch
+                {
+                    "restore" => await RestoreAsync(args[1..]),
+                    "compare" => await CompareAsync(args[1..]),
+                    "batch" => await BatchAsync(args[1..]),
+                    _ => Unknown(args[0]),
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"error: {ex.Message}");
+                return 2;
+            }
+        }
+
+        private static int Unknown(string cmd)
+        {
+            Console.Error.WriteLine($"unknown command '{cmd}'");
+            PrintUsage();
+            return 2;
+        }
+
+        private static void PrintUsage()
+        {
+            Console.WriteLine("""
+                ClarityForge — forensic audio restoration
+
+                restore <input> <output> [flags]     run the pipeline on one file
+                compare <input> <outdir> --a S --b S run hypothesis branches A/B
+                batch   <inDir> <outDir> [flags]     process every supported file
+
+                --chain name,name,...   processors (default: declip,declick,dehum,loudness)
+                --no-<extra>            disable an extra output
+                extras: auth residual stoi events audit evidence dossier spectrograms
+                """);
+        }
+
+        /// <summary>Parses flags into a RestorationOptions.</summary>
+        private static RestorationOptions ParseOptions(string[] flags, string? defaultChain = null)
+        {
+            var chain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string? chainArg = defaultChain;
+
+            for (int i = 0; i < flags.Length; i++)
+            {
+                string f = flags[i];
+                if (f == "--chain" && i + 1 < flags.Length) chainArg = flags[++i];
+                else if (f.StartsWith("--no-", StringComparison.Ordinal))
+                    disabled.Add(f[5..]);
+                else if (f.StartsWith("--", StringComparison.Ordinal))
+                    throw new ArgumentException($"unknown flag '{f}'");
+            }
+
+            var names = (chainArg ?? "declip,declick,dehum,loudness")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            foreach (var n in names)
+            {
+                if (!ChainNames.Contains(n))
+                    throw new ArgumentException($"unknown processor '{n}'");
+                chain.Add(n.ToLowerInvariant());
+            }
+
+            bool On(string key) => chain.Contains(key) && !disabled.Contains(key);
+            bool Extra(string key) => !disabled.Contains(key);
+
+            return new RestorationOptions
+            {
+                Declip = On("declip") ? new DeclipProcessor() : null,
+                Declick = On("declick") ? new DeclickProcessor() : null,
+                SpectralRepair = On("spectralrepair") ? new SpectralRepairProcessor() : null,
+                Dehum = On("dehum") ? new DehumProcessor() : null,
+                Dehiss = On("dehiss") ? new DehissProcessor() : null,
+                Dereverb = On("dereverb") ? new DereverbProcessor() : null,
+                AdaptiveComb = On("comb") ? new AdaptiveCombProcessor() : null,
+                WhisperBoost = On("whisper") ? new WhisperBoostProcessor() : null,
+                BandwidthExtension = On("bwext") ? new BandwidthExtensionProcessor() : null,
+                Loudness = On("loudness") ? new LoudnessNormalizeProcessor() : null,
+                RunAuthenticityChecks = Extra("auth"),
+                WriteResidualBus = Extra("residual"),
+                ComputeStoi = Extra("stoi"),
+                BuildEventIndex = Extra("events"),
+                WriteAuditTrail = Extra("audit"),
+                EmbedEvidenceInOutput = Extra("evidence"),
+                GenerateSpectrograms = Extra("spectrograms"),
+            };
+        }
+
+        private static async Task<int> RestoreAsync(string[] args)
+        {
+            if (args.Length < 2) { PrintUsage(); return 1; }
+            string input = args[0], output = args[1];
+            var options = ParseOptions(args[2..]);
+
+            var progress = new Progress<PipelineProgress>(p =>
+                Console.Error.WriteLine($"[{p.Stage}] {p.Message}"));
+            var report = await new RestorationPipeline(options)
+                .RunAsync(input, output, progress, CancellationToken.None);
+
+            string reportPath = Path.ChangeExtension(output, null) + ".forensic.json";
+            report.SaveTo(reportPath);
+            if (!args.Contains("--no-dossier"))
+                ForensicDossier.Write(report, Path.ChangeExtension(reportPath, ".dossier.html"));
+
+            Console.WriteLine($"output  {output}");
+            Console.WriteLine($"report  {reportPath}");
+            Console.WriteLine($"loudness {report.Before?.IntegratedLufs:F1} -> {report.After?.IntegratedLufs:F1} LUFS");
+            return 0;
+        }
+
+        private static async Task<int> CompareAsync(string[] args)
+        {
+            if (args.Length < 3) { PrintUsage(); return 1; }
+            string input = args[0], outDir = args[1];
+
+            string? chainA = null, chainB = null;
+            var rest = new List<string>();
+            for (int i = 2; i < args.Length; i++)
+            {
+                if (args[i] == "--a" && i + 1 < args.Length) chainA = args[++i];
+                else if (args[i] == "--b" && i + 1 < args.Length) chainB = args[++i];
+                else rest.Add(args[i]);
+            }
+            if (chainA is null || chainB is null)
+                throw new ArgumentException("compare requires --a <chain> and --b <chain>");
+
+            var branches = new[]
+            {
+                new HypothesisBranch("A_" + Sanitize(chainA), ParseOptions(rest.ToArray(), chainA)),
+                new HypothesisBranch("B_" + Sanitize(chainB), ParseOptions(rest.ToArray(), chainB)),
+            };
+
+            var result = await new HypothesisRunner().RunAsync(
+                input, outDir, branches, writeDossiers: true,
+                progress: new Progress<PipelineProgress>(p =>
+                    Console.Error.WriteLine($"[{p.Stage}] {p.Message}")),
+                CancellationToken.None);
+
+            Console.WriteLine($"comparison {Path.Combine(outDir, "comparison.json")}");
+            foreach (var b in result.Branches)
+                Console.WriteLine($"  {b.Name,-30} {(b.Success ? "ok" : "FAIL: " + b.Error)}");
+            return result.Branches.All(b => b.Success) ? 0 : 1;
+        }
+
+        private static async Task<int> BatchAsync(string[] args)
+        {
+            if (args.Length < 2) { PrintUsage(); return 1; }
+            string inDir = args[0], outDir = args[1];
+            var options = ParseOptions(args[2..]);
+
+            int ok = 0, fail = 0;
+            foreach (var file in Directory.EnumerateFiles(inDir))
+            {
+                var codec = AudioForge.IO.Codecs.CodecManager.GetCodecForExtension(file);
+                if (codec is null || !codec.CanRead) continue;
+                string output = Path.Combine(outDir,
+                    Path.GetFileNameWithoutExtension(file) + options.OutputExtension);
+                try
+                {
+                    var report = await new RestorationPipeline(options)
+                        .RunAsync(file, output, null, CancellationToken.None);
+                    string reportPath = Path.ChangeExtension(output, null) + ".forensic.json";
+                    report.SaveTo(reportPath);
+                    ForensicDossier.Write(report, Path.ChangeExtension(reportPath, ".dossier.html"));
+                    ok++;
+                    Console.WriteLine($"ok   {Path.GetFileName(file)}");
+                }
+                catch (Exception ex)
+                {
+                    fail++;
+                    Console.Error.WriteLine($"fail {Path.GetFileName(file)}: {ex.Message}");
+                }
+            }
+            Console.WriteLine($"batch complete: {ok} ok, {fail} failed");
+            return fail == 0 ? 0 : 1;
+        }
+
+        private static string Sanitize(string s) =>
+            string.Concat(s.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
+    }
+}
