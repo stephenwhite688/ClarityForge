@@ -40,6 +40,12 @@ public sealed class AuthenticityReport
     public double? EnfConfidence { get; set; }
     public int? EnfSpliceSuspects { get; set; }
     public bool? EnfInsufficientSignal { get; set; }
+
+    // ---- Synthetic / deepfake speech screening (heuristic) ----
+    public double? SyntheticScore { get; set; }
+    public double? SyntheticVoicedPercent { get; set; }
+    public double? SyntheticPhaseCoherence { get; set; }
+    public List<string> SyntheticFlags { get; } = new();
 }
 
 /// <summary>
@@ -123,7 +129,60 @@ public static class AuthenticityAnalysis
         }
         catch { }
 
+        // ---- Synthetic / cloned-speech screening ----
+        // Heuristic only — flags candidates for analyst review.
+        try
+        {
+            var synIn = BuildSyntheticWindow(samples, channels, sampleRate);
+            if (synIn.Length > 0)
+            {
+                var syn = SyntheticSpeechAnalyzer.Analyze(synIn, channels, sampleRate);
+                if (!syn.InsufficientSignal)
+                {
+                    result.SyntheticScore = syn.SyntheticScore;
+                    result.SyntheticVoicedPercent = syn.VoicedPercent;
+                    result.SyntheticPhaseCoherence = syn.PhaseCoherence;
+                    foreach (var f in syn.Flags.Take(8)) result.SyntheticFlags.Add(f);
+                }
+            }
+        }
+        catch { }
+
         return result;
+    }
+
+    /// <summary>
+    /// Builds a bounded analysis window for the synthetic-speech screen:
+    /// up to four 30-second segments spaced evenly through the file,
+    /// separated by short silences. Caps cost on long recordings while
+    /// sampling programme material across the whole duration.
+    /// </summary>
+    private static float[] BuildSyntheticWindow(
+        float[] samples, int channels, int sampleRate)
+    {
+        long totalFrames = samples.Length / channels;
+        const double segSec = 30.0;
+        long segFrames = (long)(segSec * sampleRate);
+        if (totalFrames <= segFrames * 4)
+            return samples; // short file: analyse whole
+
+        int segs = 4;
+        var parts = new List<float[]>();
+        for (int s = 0; s < segs; s++)
+        {
+            // Evenly spaced: segment centres at (s+0.5)/segs of duration.
+            double centre = (s + 0.5) / segs;
+            long start = (long)(centre * totalFrames - segFrames / 2);
+            start = Math.Clamp(start, 0, totalFrames - segFrames);
+            int count = (int)(segFrames * channels);
+            var seg = new float[count];
+            Array.Copy(samples, (int)(start * channels), seg, 0, count);
+            parts.Add(seg);
+            // 0.25 s silence separator (except after last).
+            if (s < segs - 1)
+                parts.Add(new float[(int)(0.25 * sampleRate) * channels]);
+        }
+        return parts.SelectMany(p => p).ToArray();
     }
 
     /// <summary>
