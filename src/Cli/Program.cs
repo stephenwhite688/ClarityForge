@@ -415,6 +415,10 @@ namespace ClarityForge.Cli
                     $"  f0={p.MedianPitchHz,6:F1}Hz cv={p.PitchCv:F2} voiced={p.VoicedFraction:P0}" +
                     $"  centroid={p.SpectralCentroidHz,6:F0}Hz flat={p.SpectralFlatness:F2}");
             }
+            var clusters = AudioForge.Analysis.SpeakerIndexer.Cluster(segs);
+            Console.WriteLine($"{clusters.Count} probable speaker cluster(s):");
+            foreach (var cl in clusters)
+                Console.WriteLine($"  speaker {cl.Id}: {cl.Members.Count} segment(s), {cl.TotalDurationSeconds:F1}s total");
             return 0;
         }
 
