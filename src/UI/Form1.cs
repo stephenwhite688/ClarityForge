@@ -25,6 +25,7 @@ public partial class Form1 : Form
     private readonly CheckedListBox _chain = new() { Dock = DockStyle.Fill, CheckOnClick = true };
     private readonly CheckedListBox _extras = new() { Dock = DockStyle.Fill, CheckOnClick = true };
     private readonly Button _runButton = new() { Text = "Run Restoration", Dock = DockStyle.Fill };
+    private readonly Button _batchButton = new() { Text = "Batch Folder…", Dock = DockStyle.Fill };
     private readonly ProgressBar _progress = new() { Dock = DockStyle.Fill };
     private readonly Label _status = new() { Dock = DockStyle.Fill, AutoEllipsis = true };
     private readonly TextBox _report = new()
@@ -121,10 +122,14 @@ public partial class Form1 : Form
         var runPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
         runPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         runPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200));
+        runPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
         runPanel.Controls.Add(_progress, 0, 0);
         _runButton.Height = 30;
         _runButton.Click += RunClicked;
         runPanel.Controls.Add(_runButton, 1, 0);
+        _batchButton.Height = 30;
+        _batchButton.Click += BatchClicked;
+        runPanel.Controls.Add(_batchButton, 2, 0);
         root.Controls.Add(runPanel, 0, 2);
 
         // ---- Report ----
@@ -268,6 +273,46 @@ public partial class Form1 : Form
         {
             _cts.Dispose(); _cts = null;
             _runButton.Text = "Run Restoration";
+            _progress.Value = 0;
+        }
+    }
+
+    private async void BatchClicked(object? s, EventArgs e)
+    {
+        if (_cts is not null) { _cts.Cancel(); return; }
+        var dlg = new FolderBrowserDialog { Description = "Folder of audio exhibits to process" };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        string inDir = dlg.SelectedPath;
+        string outDir = Path.Combine(inDir, "clarityforge-out");
+        Directory.CreateDirectory(outDir);
+
+        var options = BuildOptions();
+        // Batch: keep forensic outputs but skip per-file UI artefacts spam —
+        // BatchRunner already writes reports + dossiers.
+        _cts = new CancellationTokenSource();
+        _batchButton.Text = "Cancel";
+        _report.Clear();
+        var progress = new Progress<PipelineProgress>(p =>
+        {
+            _progress.Value = (int)(p.Fraction * 100);
+            _status.Text = $"{p.Stage}: {p.Message}";
+        });
+        try
+        {
+            var summary = await Task.Run(() =>
+                new BatchRunner().RunAsync(inDir, outDir, options,
+                    progress: progress, cancellationToken: _cts.Token));
+            _report.Text = $"BATCH COMPLETE\n\nfiles: {summary.TotalFiles}\nsucceeded: {summary.Succeeded}\nfailed: {summary.Failed}\n\noutput: {outDir}";
+            foreach (var item in summary.Items.Where(i => !i.Success).Take(20))
+                _report.AppendText($"\nFAIL {item.InputPath}: {item.Error}");
+            _status.Text = $"Batch done: {summary.Succeeded}/{summary.TotalFiles}";
+        }
+        catch (OperationCanceledException) { _status.Text = "Cancelled"; }
+        catch (Exception ex) { _report.Text = "BATCH FAILED: " + ex; _status.Text = "Failed"; }
+        finally
+        {
+            _cts.Dispose(); _cts = null;
+            _batchButton.Text = "Batch Folder…";
             _progress.Value = 0;
         }
     }
