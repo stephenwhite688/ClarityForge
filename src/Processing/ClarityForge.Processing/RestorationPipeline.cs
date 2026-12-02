@@ -123,6 +123,7 @@ public sealed class RestorationPipeline
             (_options.Dehiss, "dehiss"),
             (_options.Dereverb, "dereverb"),
             (_options.AdaptiveComb, "adaptivecomb"),
+            (_options.WhisperBoost, "whisperboost"),
             (_options.Loudness, "loudnorm"),
         };
 

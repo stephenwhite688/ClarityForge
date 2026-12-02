@@ -27,6 +27,9 @@ public sealed class RestorationOptions
     /// <summary>Adaptive comb hum/engine removal settings, or null to skip.</summary>
     public AdaptiveCombProcessor? AdaptiveComb { get; set; }
 
+    /// <summary>Whisper-boost spectral expansion settings, or null to skip.</summary>
+    public WhisperBoostProcessor? WhisperBoost { get; set; }
+
     /// <summary>Loudness normalisation settings, or null to skip.</summary>
     public LoudnessNormalizeProcessor? Loudness { get; set; }
 
