@@ -122,6 +122,7 @@ public sealed class RestorationPipeline
             (_options.Dehum, "dehum"),
             (_options.Dehiss, "dehiss"),
             (_options.Dereverb, "dereverb"),
+            (_options.AdaptiveComb, "adaptivecomb"),
             (_options.Loudness, "loudnorm"),
         };
 

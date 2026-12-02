@@ -24,6 +24,9 @@ public sealed class RestorationOptions
     /// <summary>WPE dereverberation settings, or null to skip (Phase 3).</summary>
     public DereverbProcessor? Dereverb { get; set; }
 
+    /// <summary>Adaptive comb hum/engine removal settings, or null to skip.</summary>
+    public AdaptiveCombProcessor? AdaptiveComb { get; set; }
+
     /// <summary>Loudness normalisation settings, or null to skip.</summary>
     public LoudnessNormalizeProcessor? Loudness { get; set; }
 
