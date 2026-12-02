@@ -377,9 +377,22 @@ public sealed class RestorationPipeline
                 await new WavCodec().WriteAsync(residualPath, resStream, null,
                     _options.OutputBitDepth, false, DitherMode.Tpdf, cancellationToken);
                 report.ResidualPath = residualPath;
+                // Per-frame residual energy — the confidence-overlay data.
+                var (times, dbfs) = Analysis.ResidualAnalysis.FrameEnergySeries(
+                    residual, channels, sampleRate);
+                var csv = new System.Text.StringBuilder("time_s,residual_dbfs\n");
+                for (int i = 0; i < times.Length; i++)
+                    csv.Append(times[i].ToString("F3", System.Globalization.CultureInfo.InvariantCulture))
+                       .Append(',')
+                       .Append(dbfs[i].ToString("F2", System.Globalization.CultureInfo.InvariantCulture))
+                       .Append('\n');
+                string energyPath = Path.ChangeExtension(residualPath, ".csv");
+                await File.WriteAllTextAsync(energyPath, csv.ToString(), cancellationToken);
+                report.ResidualEnergyPath = energyPath;
                 audit?.Record("residual.write", "pipeline", new
                 {
                     residualPath = Path.GetFullPath(residualPath),
+                    energyPath = Path.GetFullPath(energyPath),
                     removedEnergyDb = report.Residual.RemovedEnergyDb,
                     speechBandFraction = report.Residual.SpeechBandFraction,
                 });

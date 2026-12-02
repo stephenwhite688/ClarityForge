@@ -135,4 +135,38 @@ public static class ResidualAnalysis
         }
         return eTotal > 1e-20 ? eSpeech / eTotal : 0;
     }
+
+    /// <summary>
+    /// Per-frame RMS of the residual signal in dBFS — the time series behind
+    /// a confidence/hallucination overlay. Frames where residual energy is
+    /// high relative to input indicate heavy removal (potential
+    /// over-processing); near-zero residual means the output passed through
+    /// untouched.
+    /// </summary>
+    /// <param name="residual">input − output interleaved PCM.</param>
+    /// <param name="channels">Channel count.</param>
+    /// <param name="sampleRate">Sample rate Hz.</param>
+    /// <param name="frameMs">Frame length ms (default 20 ms ≈ STFT hop).</param>
+    public static (double[] TimesSeconds, double[] RmsDbfs) FrameEnergySeries(
+        float[] residual, int channels, int sampleRate, double frameMs = 20.0)
+    {
+        int frameSamples = Math.Max(1, (int)(sampleRate * frameMs / 1000.0));
+        long frames = residual.Length / channels;
+        int nFrames = (int)(frames / frameSamples);
+        if (nFrames == 0) return (Array.Empty<double>(), Array.Empty<double>());
+
+        var times = new double[nFrames];
+        var db = new double[nFrames];
+        for (int f = 0; f < nFrames; f++)
+        {
+            long start = (long)f * frameSamples * channels;
+            int count = frameSamples * channels;
+            double e = 0;
+            for (int i = 0; i < count; i++) e += residual[(int)start + i] * residual[(int)start + i];
+            double rms = Math.Sqrt(e / count);
+            times[f] = f * frameSamples / (double)sampleRate;
+            db[f] = 20 * Math.Log10(Math.Max(rms, 1e-12));
+        }
+        return (times, db);
+    }
 }

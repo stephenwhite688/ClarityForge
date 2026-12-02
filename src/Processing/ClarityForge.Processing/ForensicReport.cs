@@ -87,6 +87,9 @@ public sealed class ForensicReport
     /// <summary>Path of the residual-audition WAV, when <see cref="RestorationOptions.WriteResidualBus"/> was set.</summary>
     public string? ResidualPath { get; set; }
 
+    /// <summary>Path of the per-frame residual energy CSV (confidence overlay data).</summary>
+    public string? ResidualEnergyPath { get; set; }
+
     /// <summary>STOI(input → output): intelligibility preservation, 0..1, when computed.</summary>
     public double? StoiInputToOutput { get; set; }
 
