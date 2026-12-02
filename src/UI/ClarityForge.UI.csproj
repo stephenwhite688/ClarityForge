@@ -16,6 +16,7 @@
     <ProjectReference Include="..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.Analysis\AudioForge.Analysis.csproj" />
     <ProjectReference Include="..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.Visualization\AudioForge.Visualization.csproj" />
     <ProjectReference Include="..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.Engine\AudioForge.Engine.csproj" />
+    <ProjectReference Include="..\Processing\ClarityForge.Processing\ClarityForge.Processing.csproj" />
   </ItemGroup>
 
 </Project>
