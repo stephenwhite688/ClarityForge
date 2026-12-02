@@ -30,6 +30,12 @@ public sealed class RestorationOptions
     /// <summary>Whisper-boost spectral expansion settings, or null to skip.</summary>
     public WhisperBoostProcessor? WhisperBoost { get; set; }
 
+    /// <summary>
+    /// Bandwidth-extension (spectral folding) settings for band-limited
+    /// sources, or null to skip.
+    /// </summary>
+    public BandwidthExtensionProcessor? BandwidthExtension { get; set; }
+
     /// <summary>Loudness normalisation settings, or null to skip.</summary>
     public LoudnessNormalizeProcessor? Loudness { get; set; }
 
