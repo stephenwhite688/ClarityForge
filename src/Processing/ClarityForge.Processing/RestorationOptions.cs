@@ -101,6 +101,13 @@ public sealed class RestorationOptions
     public bool BuildEventIndex { get; set; }
 
     /// <summary>
+    /// Build a speaker voiceprint index of speech segments (pitch/spectral
+    /// features for same-speaker triage) and write it to
+    /// <c>&lt;output&gt;.speakers.json</c>. Default false.
+    /// </summary>
+    public bool BuildSpeakerIndex { get; set; }
+
+    /// <summary>
     /// Optional WSOLA time-stretch factor applied after the restoration
     /// chain (0.5 = half speed for careful transcription, 1.5 = faster).
     /// Pitch-locked via the engine's TimeStretchNode; changes output

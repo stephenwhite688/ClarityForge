@@ -26,7 +26,7 @@ namespace ClarityForge.Cli
 
         private static readonly HashSet<string> ExtraNames = new(StringComparer.OrdinalIgnoreCase)
         {
-            "auth", "residual", "stoi", "events", "audit", "evidence",
+            "auth", "residual", "stoi", "events", "speakers", "audit", "evidence",
             "dossier", "spectrograms",
         };
 
@@ -152,6 +152,7 @@ namespace ClarityForge.Cli
                 WriteResidualBus = Extra("residual"),
                 ComputeStoi = Extra("stoi"),
                 BuildEventIndex = Extra("events"),
+                BuildSpeakerIndex = Extra("speakers"),
                 WriteAuditTrail = Extra("audit"),
                 EmbedEvidenceInOutput = Extra("evidence"),
                 GenerateSpectrograms = Extra("spectrograms"),

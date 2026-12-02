@@ -71,6 +71,7 @@ public partial class Form1 : Form
         ("residual", "Residual audition bus (.residual.wav)"),
         ("stoi", "STOI intelligibility metric"),
         ("events", "Acoustic event index (.events.json)"),
+        ("speakers", "Speaker voiceprint index (.speakers.json)"),
         ("audit", "Hash-chained audit log"),
         ("evidence", "Embed evidence in WAV (bext+CFGR)"),
         ("dossier", "HTML forensic dossier"),
@@ -310,6 +311,7 @@ public partial class Form1 : Form
             WriteResidualBus = Extra("residual"),
             ComputeStoi = Extra("stoi"),
             BuildEventIndex = Extra("events"),
+            BuildSpeakerIndex = Extra("speakers"),
             WriteAuditTrail = Extra("audit"),
             EmbedEvidenceInOutput = Extra("evidence"),
         };

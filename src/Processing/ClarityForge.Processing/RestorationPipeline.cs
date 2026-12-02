@@ -165,6 +165,40 @@ public sealed class RestorationPipeline
             }
         }
 
+        // ---- Speaker voiceprint index (input, pre-processing) ----
+        if (_options.BuildSpeakerIndex)
+        {
+            try
+            {
+                var segs = AudioForge.Analysis.SpeakerIndexer.Index(samples, channels, sampleRate);
+                string spkPath = Path.ChangeExtension(outputPath, null) + ".speakers.json";
+                await File.WriteAllTextAsync(spkPath,
+                    JsonSerializer.Serialize(segs.Select(s => new
+                    {
+                        s.SegmentIndex,
+                        s.Print.StartSeconds,
+                        s.Print.DurationSeconds,
+                        s.Print.MedianPitchHz,
+                        s.Print.PitchCv,
+                        s.Print.VoicedFraction,
+                        s.Print.SpectralCentroidHz,
+                        s.Print.TelephoneBandFraction,
+                        s.Print.SpectralFlatness,
+                    }), new JsonSerializerOptions { WriteIndented = false }),
+                    cancellationToken);
+                report.SpeakerIndexPath = spkPath;
+                audit?.Record("speakers.index", "pipeline", new
+                {
+                    speakersPath = Path.GetFullPath(spkPath),
+                    segments = segs.Count,
+                });
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                report.Warnings.Add($"Speaker indexing failed: {ex.Message}");
+            }
+        }
+
         // ---- Process chain (fixed order) ----
         var processors = new (IAudioProcessor? Proc, string Stage)[]
         {

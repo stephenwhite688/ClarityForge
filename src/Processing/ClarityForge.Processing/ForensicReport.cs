@@ -99,6 +99,9 @@ public sealed class ForensicReport
     /// <summary>Event counts by type (transient/tonal/speech/silence), for dossier display.</summary>
     public Dictionary<string, int>? EventCountsByType { get; set; }
 
+    /// <summary>Path of the speaker voiceprint index JSON, when built.</summary>
+    public string? SpeakerIndexPath { get; set; }
+
     /// <summary>PNG spectrogram of the decoded input (excluded from JSON).</summary>
     [JsonIgnore] public byte[]? SpectrogramBeforePng { get; set; }
 
