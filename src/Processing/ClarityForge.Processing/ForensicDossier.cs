@@ -104,6 +104,16 @@ th{background:#eee} code,pre{font-family:Consolas,monospace;background:#f4f4f4;p
                     "</td></tr>\n");
             else if (a.EnfInsufficientSignal == true)
                 sb.Append("<tr><td>ENF grid signal</td><td>insufficient signal for grid analysis</td></tr>\n");
+            if (a.SyntheticScore is not null)
+            {
+                bool suspicious = a.SyntheticScore >= 0.35;
+                sb.Append($"<tr><td>Synthetic-speech screen</td><td>score {a.SyntheticScore:F2}/1.00" +
+                    $" (voiced {a.SyntheticVoicedPercent:F0}%, phase coherence {a.SyntheticPhaseCoherence:F2})" +
+                    (suspicious ? " <span class=\"flag\">[review candidate — heuristic only, not a determination]</span>" : "") +
+                    "</td></tr>\n");
+                foreach (var f in a.SyntheticFlags.Take(4))
+                    sb.Append($"<tr><td></td><td class=\"flag\">{Esc(f)}</td></tr>\n");
+            }
             sb.Append("</table>\n");
         }
 
@@ -117,6 +127,25 @@ th{background:#eee} code,pre{font-family:Consolas,monospace;background:#f4f4f4;p
         MetricRow(sb, "Clipped samples", report.Before?.ClippedSamples, report.After?.ClippedSamples, "N0");
         MetricRow(sb, "Noise floor (dB)", report.Before?.NoiseFloorDb, report.After?.NoiseFloorDb, "F1");
         sb.Append("</table>\n");
+
+        // ---- Residual / intelligibility metrics ----
+        if (report.Residual is not null || report.StoiInputToOutput is not null)
+        {
+            sb.Append("<h3>Removed-signal analysis (input − output)</h3>\n<table><tr><th>Metric</th><th>Value</th></tr>\n");
+            if (report.Residual is { } res)
+            {
+                sb.Append($"<tr><td>Residual level</td><td>{res.ResidualRmsDbfs:F1} dBFS</td></tr>\n");
+                sb.Append($"<tr><td>Energy removed</td><td>{res.RemovedEnergyDb:F1} dB</td></tr>\n");
+                sb.Append($"<tr><td>Speech-band fraction of residual</td><td>{res.SpeechBandFraction:F3}</td></tr>\n");
+                if (res.SpeechBandFraction > 0.5)
+                    sb.Append("<tr><td></td><td class=\"flag\">High speech-band content in the removed signal — check for over-processing</td></tr>\n");
+            }
+            if (report.StoiInputToOutput is { } stoi)
+                sb.Append($"<tr><td>STOI (input → output)</td><td>{stoi:F3} / 1.000 — intelligibility preservation</td></tr>\n");
+            sb.Append("</table>\n");
+            if (report.ResidualPath is not null)
+                sb.Append($"<p class=\"muted\">Residual audition file: <code>{Esc(Path.GetFileName(report.ResidualPath))}</code> — solo this to hear exactly what the chain removed.</p>\n");
+        }
 
         // ---- Process chain ----
         sb.Append("<h2>5. Processing Chain</h2>\n<table><tr><th>#</th><th>Process</th><th>Parameters / statistics</th></tr>\n");
