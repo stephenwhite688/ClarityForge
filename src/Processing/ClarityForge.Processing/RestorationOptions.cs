@@ -94,6 +94,14 @@ public sealed class RestorationOptions
     /// </summary>
     public bool BuildEventIndex { get; set; }
 
+    /// <summary>
+    /// Optional WSOLA time-stretch factor applied after the restoration
+    /// chain (0.5 = half speed for careful transcription, 1.5 = faster).
+    /// Pitch-locked via the engine's TimeStretchNode; changes output
+    /// duration. Null or 1.0 = off. Default null.
+    /// </summary>
+    public double? TimeStretchRate { get; set; }
+
     /// <summary>Preset: the standard Phase-1 restoration chain.</summary>
     public static RestorationOptions Standard() => new()
     {

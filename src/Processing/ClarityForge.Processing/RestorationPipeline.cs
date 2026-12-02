@@ -187,7 +187,68 @@ public sealed class RestorationPipeline
             }
         }
 
-        // Frame-chain hash of the processed PCM — proves what the encoders saw.
+        // ---- Residual audition bus + intelligibility metric ----
+        // Computed on the length-preserving chain output, before any
+        // length-changing stage (time-stretch).
+        float[] chainOutput = samples;
+        if (pristineInput is not null)
+        {
+            try
+            {
+                report.Residual = Analysis.ResidualAnalysis.Analyze(
+                    pristineInput, chainOutput, channels, sampleRate, cancellationToken);
+                if (_options.ComputeStoi)
+                    report.StoiInputToOutput = Analysis.StoiMetric.Compute(
+                        pristineInput, chainOutput, sampleRate, channels, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                report.Warnings.Add($"Residual/STOI analysis failed: {ex.Message}");
+            }
+        }
+
+        // ---- Optional WSOLA time-stretch (pitch-locked, changes length) ----
+        if (_options.TimeStretchRate is { } stretchRate && Math.Abs(stretchRate - 1.0) > 1e-6)
+        {
+            try
+            {
+                var ts = new AudioForge.DSP.TimeStretchNode(sampleRate, channels);
+                // ProcessBlock auto-prepares with _ch.Length (=0→1 channel);
+                // prepare explicitly so multichannel input stays per-channel.
+                ts.Prepare(new AudioForge.Core.AudioFormat(sampleRate, channels, true, 32));
+                ts.TrySetParameter("time.stretch", (float)stretchRate);
+                var head = ts.ProcessBlock(samples, samples.Length / channels);
+                var tail = ts.Flush();
+                var combined = new float[head.Length + tail.Length];
+                Array.Copy(head, combined, head.Length);
+                Array.Copy(tail, 0, combined, head.Length, tail.Length);
+                int inFrames = samples.Length / channels;
+                samples = combined;
+                report.Chain.Add(new ProcessRecord
+                {
+                    Id = "timestretch",
+                    Name = $"Time stretch {stretchRate:F2}x (WSOLA)",
+                    Stats = new Dictionary<string, object?>
+                    {
+                        ["rate"] = stretchRate,
+                        ["inputFrames"] = inFrames,
+                        ["outputFrames"] = samples.Length / channels,
+                    },
+                });
+                audit?.Record("process.apply", "timestretch", new
+                {
+                    rate = stretchRate, inputFrames = inFrames,
+                    outputFrames = samples.Length / channels,
+                });
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                report.Warnings.Add($"Time stretch failed: {ex.Message}");
+            }
+        }
+
+        // Frame-chain hash of the final processed PCM — proves what the
+        // encoders saw.
         var outHasher = new FrameChainHasher();
         outHasher.SetFormat(sampleRate, channels);
         outHasher.ProcessAll(samples);
@@ -198,23 +259,6 @@ public sealed class RestorationPipeline
         progress?.Report(new(PipelineStage.Analysing, "Post-analysis", 0.72));
         report.After = Snapshot(samples, channels, sampleRate, cancellationToken);
 
-        // ---- Residual audition bus + intelligibility metric ----
-        if (pristineInput is not null)
-        {
-            try
-            {
-                report.Residual = Analysis.ResidualAnalysis.Analyze(
-                    pristineInput, samples, channels, sampleRate, cancellationToken);
-                if (_options.ComputeStoi)
-                    report.StoiInputToOutput = Analysis.StoiMetric.Compute(
-                        pristineInput, samples, sampleRate, channels, cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                report.Warnings.Add($"Residual/STOI analysis failed: {ex.Message}");
-            }
-        }
-
         // ---- Encode ----
         progress?.Report(new(PipelineStage.Writing, "Writing output", 0.8));
 
@@ -222,7 +266,8 @@ public sealed class RestorationPipeline
         if (outCodec is null || !outCodec.CanWrite)
             throw new NotSupportedException($"No writable codec for: {outputPath}");
 
-        var outStream = CreateOutputStream(samples, channels, sampleRate, totalFrames);
+        var outStream = CreateOutputStream(samples, channels, sampleRate,
+            samples.Length / channels);
 
         // WAV outputs get the forensic evidence payload embedded: BWF bext
         // coding history + a CFGR chunk carrying the reproducible chain JSON.
@@ -258,7 +303,7 @@ public sealed class RestorationPipeline
             try
             {
                 var residual = Analysis.ResidualAnalysis.ExtractResidual(
-                    pristineInput, samples, channels);
+                    pristineInput, chainOutput, channels);
                 string residualPath = Path.ChangeExtension(outputPath, null) + ".residual.wav";
                 var resStream = AudioStream.CreateStreaming(
                     sampleRate, channels, residual.Length / channels,
