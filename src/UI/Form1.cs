@@ -585,6 +585,8 @@ public partial class Form1 : Form
         Add("Forensic JSON", reportPath);
         Add("Dossier (HTML)", Path.ChangeExtension(reportPath, ".dossier.html"));
         Add("Residual bus", r.ResidualPath, play: true);
+        if (r.ResidualEnergyPath is not null)
+            Add("Residual energy (CSV)", r.ResidualEnergyPath);
         Add("Event index", r.EventIndexPath);
         Add("Event index (CSV)", r.EventIndexCsvPath);
         Add("Speaker index", r.SpeakerIndexPath);
