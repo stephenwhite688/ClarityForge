@@ -35,6 +35,9 @@ public partial class Form1 : Form
         BackColor = Color.FromArgb(24, 24, 28), ForeColor = Color.Gainsboro,
     };
     private readonly Panel _artefactPanel = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly Panel _spectroPanel = new() { Dock = DockStyle.Fill, Visible = false };
+    private readonly PictureBox _specBefore = new() { SizeMode = PictureBoxSizeMode.Zoom, Dock = DockStyle.Fill };
+    private readonly PictureBox _specAfter = new() { SizeMode = PictureBoxSizeMode.Zoom, Dock = DockStyle.Fill };
     private readonly Button _playButton = new();
     private readonly Button _stopButton = new();
     private readonly Label _nowPlaying = new();
@@ -114,11 +117,12 @@ public partial class Form1 : Form
 
     private void BuildLayout()
     {
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(8) };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(8) };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         // ---- Top: file selection ----
@@ -196,10 +200,20 @@ public partial class Form1 : Form
         transport.Controls.Add(_positionLabel, 3, 0);
         root.Controls.Add(transport, 0, 2);
 
+        // ---- Spectrograms (before/after) ----
+        var specSplit = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
+        specSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        specSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        _specBefore.BackColor = Color.Black; _specAfter.BackColor = Color.Black;
+        specSplit.Controls.Add(_specBefore, 0, 0);
+        specSplit.Controls.Add(_specAfter, 1, 0);
+        _spectroPanel.Controls.Add(specSplit);
+        root.Controls.Add(_spectroPanel, 0, 4);
+
         // ---- Report ----
         var reportGroup = new GroupBox { Text = "Forensic report", Dock = DockStyle.Fill };
         reportGroup.Controls.Add(_report);
-        root.Controls.Add(reportGroup, 0, 4);
+        root.Controls.Add(reportGroup, 0, 5);
 
         _status.Dock = DockStyle.Bottom;
         Controls.Add(root);
@@ -324,6 +338,7 @@ public partial class Form1 : Form
                 ForensicDossier.Write(report, Path.ChangeExtension(reportPath, ".dossier.html"));
 
             ShowReport(report);
+            ShowSpectrograms(report);
             BuildArtefactLinks(report);
             _status.Text = $"Done -> {output}";
         }
@@ -382,6 +397,24 @@ public partial class Form1 : Form
             _batchButton.Text = "Batch Folder…";
             _progress.Value = 0;
         }
+    }
+
+    private void ShowSpectrograms(ForensicReport r)
+    {
+        bool any = false;
+        if (r.SpectrogramBeforePng is { Length: > 0 } bp)
+        {
+            _specBefore.Image?.Dispose();
+            _specBefore.Image = Image.FromStream(new MemoryStream(bp));
+            any = true;
+        }
+        if (r.SpectrogramAfterPng is { Length: > 0 } ap)
+        {
+            _specAfter.Image?.Dispose();
+            _specAfter.Image = Image.FromStream(new MemoryStream(ap));
+            any = true;
+        }
+        _spectroPanel.Visible = any;
     }
 
     private void ShowReport(ForensicReport r)
