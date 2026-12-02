@@ -171,6 +171,7 @@ public sealed class RestorationPipeline
             (_options.Declip, "declip"),
             (_options.Declick, "declick"),
             (_options.SpectralRepair, "spectralrepair"),
+            (_options.ToneNotch, "tonenotch"),
             (_options.Dehum, "dehum"),
             (_options.Dehiss, "dehiss"),
             (_options.Dereverb, "dereverb"),

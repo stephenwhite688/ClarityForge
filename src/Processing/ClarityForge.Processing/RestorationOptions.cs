@@ -18,6 +18,9 @@ public sealed class RestorationOptions
     /// <summary>Spectral repair (dropout interpolation) settings, or null to skip.</summary>
     public SpectralRepairProcessor? SpectralRepair { get; set; }
 
+    /// <summary>CQT-guided stationary tone-notch settings, or null to skip.</summary>
+    public ToneNotchProcessor? ToneNotch { get; set; }
+
     /// <summary>De-hum settings, or null to skip.</summary>
     public DehumProcessor? Dehum { get; set; }
 

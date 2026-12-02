@@ -58,6 +58,7 @@ public partial class Form1 : Form
     {
         ("declip", "De-clip"), ("declick", "De-click"),
         ("spectralrepair", "Spectral repair (dropouts)"),
+        ("tonenotch", "Tone notch (CQT whistles)"),
         ("dehum", "De-hum (50/60 Hz)"),
         ("dehiss", "De-hiss (spectral denoise)"), ("dereverb", "De-reverb (WPE)"),
         ("comb", "Adaptive comb (engine/hum)"), ("whisper", "Whisper boost"),
@@ -297,6 +298,7 @@ public partial class Form1 : Form
             Declip = On("declip") ? new DeclipProcessor() : null,
             Declick = On("declick") ? new DeclickProcessor() : null,
             SpectralRepair = On("spectralrepair") ? new SpectralRepairProcessor() : null,
+            ToneNotch = On("tonenotch") ? new ToneNotchProcessor() : null,
             Dehum = On("dehum") ? new DehumProcessor() : null,
             Dehiss = On("dehiss") ? new DehissProcessor() : null,
             Dereverb = On("dereverb") ? new DereverbProcessor() : null,
@@ -321,6 +323,7 @@ public partial class Form1 : Form
         ["declip"] = nameof(RestorationOptions.Declip),
         ["declick"] = nameof(RestorationOptions.Declick),
         ["spectralrepair"] = nameof(RestorationOptions.SpectralRepair),
+        ["tonenotch"] = nameof(RestorationOptions.ToneNotch),
         ["dehum"] = nameof(RestorationOptions.Dehum),
         ["dehiss"] = nameof(RestorationOptions.Dehiss),
         ["dereverb"] = nameof(RestorationOptions.Dereverb),

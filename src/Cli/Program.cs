@@ -20,7 +20,7 @@ namespace ClarityForge.Cli
     {
         private static readonly HashSet<string> ChainNames = new(StringComparer.OrdinalIgnoreCase)
         {
-            "declip", "declick", "spectralrepair", "dehum", "dehiss",
+            "declip", "declick", "spectralrepair", "tonenotch", "dehum", "dehiss",
             "dereverb", "comb", "whisper", "bwext", "loudness",
         };
 
@@ -90,6 +90,7 @@ namespace ClarityForge.Cli
             ["declip"] = nameof(RestorationOptions.Declip),
             ["declick"] = nameof(RestorationOptions.Declick),
             ["spectralrepair"] = nameof(RestorationOptions.SpectralRepair),
+            ["tonenotch"] = nameof(RestorationOptions.ToneNotch),
             ["dehum"] = nameof(RestorationOptions.Dehum),
             ["dehiss"] = nameof(RestorationOptions.Dehiss),
             ["dereverb"] = nameof(RestorationOptions.Dereverb),
@@ -135,6 +136,7 @@ namespace ClarityForge.Cli
                 Declip = On("declip") ? new DeclipProcessor() : null,
                 Declick = On("declick") ? new DeclickProcessor() : null,
                 SpectralRepair = On("spectralrepair") ? new SpectralRepairProcessor() : null,
+                ToneNotch = On("tonenotch") ? new ToneNotchProcessor() : null,
                 Dehum = On("dehum") ? new DehumProcessor() : null,
                 Dehiss = On("dehiss") ? new DehissProcessor() : null,
                 Dereverb = On("dereverb") ? new DereverbProcessor() : null,
