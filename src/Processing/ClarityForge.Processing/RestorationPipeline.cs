@@ -82,6 +82,12 @@ public sealed class RestorationPipeline
             totalFrames,
         });
 
+        // Pristine PCM copy for residual-audition / STOI — processors mutate
+        // the buffer in place, so clone before the chain runs.
+        float[]? pristineInput = (_options.WriteResidualBus || _options.ComputeStoi)
+            ? (float[])samples.Clone()
+            : null;
+
         progress?.Report(new(PipelineStage.Analysing, "Pre-analysis", 0.1));
         var before = Snapshot(samples, channels, sampleRate, cancellationToken);
 
@@ -166,6 +172,23 @@ public sealed class RestorationPipeline
         progress?.Report(new(PipelineStage.Analysing, "Post-analysis", 0.72));
         report.After = Snapshot(samples, channels, sampleRate, cancellationToken);
 
+        // ---- Residual audition bus + intelligibility metric ----
+        if (pristineInput is not null)
+        {
+            try
+            {
+                report.Residual = Analysis.ResidualAnalysis.Analyze(
+                    pristineInput, samples, channels, sampleRate, cancellationToken);
+                if (_options.ComputeStoi)
+                    report.StoiInputToOutput = Analysis.StoiMetric.Compute(
+                        pristineInput, samples, sampleRate, channels, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                report.Warnings.Add($"Residual/STOI analysis failed: {ex.Message}");
+            }
+        }
+
         // ---- Encode ----
         progress?.Report(new(PipelineStage.Writing, "Writing output", 0.8));
 
@@ -202,8 +225,51 @@ public sealed class RestorationPipeline
             evidenceEmbedded = report.EvidenceEmbeddedInOutput,
         });
 
+        // ---- Residual WAV (input − output) for the audition bus ----
+        if (_options.WriteResidualBus && pristineInput is not null
+            && report.Residual is not null)
+        {
+            try
+            {
+                var residual = Analysis.ResidualAnalysis.ExtractResidual(
+                    pristineInput, samples, channels);
+                string residualPath = Path.ChangeExtension(outputPath, null) + ".residual.wav";
+                var resStream = AudioStream.CreateStreaming(
+                    sampleRate, channels, residual.Length / channels,
+                    MakeResidualReader(residual, channels));
+                await new WavCodec().WriteAsync(residualPath, resStream, null,
+                    _options.OutputBitDepth, false, DitherMode.Tpdf, cancellationToken);
+                report.ResidualPath = residualPath;
+                audit?.Record("residual.write", "pipeline", new
+                {
+                    residualPath = Path.GetFullPath(residualPath),
+                    removedEnergyDb = report.Residual.RemovedEnergyDb,
+                    speechBandFraction = report.Residual.SpeechBandFraction,
+                });
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                report.Warnings.Add($"Residual WAV write failed: {ex.Message}");
+            }
+        }
+
         progress?.Report(new(PipelineStage.Complete, "Done", 1.0));
         return report;
+    }
+
+    private static Func<float[], int, int> MakeResidualReader(float[] residual, int channels)
+    {
+        long cursor = 0;
+        long totalFrames = residual.Length / channels;
+        return (dest, count) =>
+        {
+            long remaining = totalFrames - cursor;
+            int frames = (int)Math.Min(count, remaining);
+            if (frames <= 0) return 0;
+            Array.Copy(residual, (int)(cursor * channels), dest, 0, frames * channels);
+            cursor += frames;
+            return frames;
+        };
     }
 
     /// <summary>Decodes a file fully into an interleaved float buffer,

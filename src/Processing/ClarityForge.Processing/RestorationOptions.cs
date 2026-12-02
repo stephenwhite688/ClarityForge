@@ -69,6 +69,23 @@ public sealed class RestorationOptions
     /// </summary>
     public bool RunAuthenticityChecks { get; set; } = true;
 
+    /// <summary>
+    /// Write a residual ("removed signal") WAV alongside the output —
+    /// <c>&lt;output&gt;.residual.wav</c> — containing input − output.
+    /// Listening to it proves whether speech was stripped (over-processing)
+    /// or only noise/hum was removed. Costs one extra PCM clone + WAV write.
+    /// Default false.
+    /// </summary>
+    public bool WriteResidualBus { get; set; }
+
+    /// <summary>
+    /// Compute STOI between the decoded input and processed output and embed
+    /// it in the report (<see cref="ForensicReport.StoiInputToOutput"/>).
+    /// Measures intelligibility preservation through the chain. Costs a full
+    /// extra analysis pass (resample to 10 kHz + STFT). Default false.
+    /// </summary>
+    public bool ComputeStoi { get; set; }
+
     /// <summary>Preset: the standard Phase-1 restoration chain.</summary>
     public static RestorationOptions Standard() => new()
     {

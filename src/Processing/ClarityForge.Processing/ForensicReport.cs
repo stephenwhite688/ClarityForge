@@ -81,6 +81,15 @@ public sealed class ForensicReport
     /// <summary>Authenticity findings on the input (container, splice, ENF).</summary>
     public AuthenticityReport? Authenticity { get; set; }
 
+    /// <summary>Statistics of the removed signal (input − output), when computed.</summary>
+    public Analysis.ResidualAnalysis.ResidualStats? Residual { get; set; }
+
+    /// <summary>Path of the residual-audition WAV, when <see cref="RestorationOptions.WriteResidualBus"/> was set.</summary>
+    public string? ResidualPath { get; set; }
+
+    /// <summary>STOI(input → output): intelligibility preservation, 0..1, when computed.</summary>
+    public double? StoiInputToOutput { get; set; }
+
     // Chain
     public List<ProcessRecord> Chain { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
