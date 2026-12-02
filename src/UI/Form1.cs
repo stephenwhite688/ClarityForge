@@ -319,7 +319,8 @@ public partial class Form1 : Form
             // way BatchRunner does.
             string reportPath = Path.ChangeExtension(output, null) + ".forensic.json";
             report.SaveTo(reportPath);
-            if (Extra("dossier"))
+            int di = Array.FindIndex(ExtraItems, x => x.Key == "dossier");
+            if (di >= 0 && _extras.GetItemChecked(di))
                 ForensicDossier.Write(report, Path.ChangeExtension(reportPath, ".dossier.html"));
 
             ShowReport(report);
