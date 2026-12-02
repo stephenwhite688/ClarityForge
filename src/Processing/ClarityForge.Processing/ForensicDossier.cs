@@ -147,6 +147,17 @@ th{background:#eee} code,pre{font-family:Consolas,monospace;background:#f4f4f4;p
                 sb.Append($"<p class=\"muted\">Residual audition file: <code>{Esc(Path.GetFileName(report.ResidualPath))}</code> — solo this to hear exactly what the chain removed.</p>\n");
         }
 
+        // ---- Spectrograms ----
+        if (report.SpectrogramBeforePng is { Length: > 0 } || report.SpectrogramAfterPng is { Length: > 0 })
+        {
+            sb.Append("<h3>Spectrograms (20 Hz – Nyquist, per-file normalised)</h3>\n<div style=\"display:flex;gap:12px;flex-wrap:wrap\">\n");
+            if (report.SpectrogramBeforePng is { Length: > 0 } bp)
+                sb.Append($"<figure><img src=\"data:image/png;base64,{Convert.ToBase64String(bp)}\" style=\"max-width:48%;border:1px solid #444\" alt=\"input spectrogram\"><figcaption class=\"muted\">Input (before)</figcaption></figure>\n");
+            if (report.SpectrogramAfterPng is { Length: > 0 } ap)
+                sb.Append($"<figure><img src=\"data:image/png;base64,{Convert.ToBase64String(ap)}\" style=\"max-width:48%;border:1px solid #444\" alt=\"output spectrogram\"><figcaption class=\"muted\">Output (after)</figcaption></figure>\n");
+            sb.Append("</div>\n");
+        }
+
         // ---- Process chain ----
         sb.Append("<h2>5. Processing Chain</h2>\n<table><tr><th>#</th><th>Process</th><th>Parameters / statistics</th></tr>\n");
         int idx = 0;

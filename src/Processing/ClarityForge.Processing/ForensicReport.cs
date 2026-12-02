@@ -93,6 +93,12 @@ public sealed class ForensicReport
     /// <summary>Path of the acoustic event index JSON, when built.</summary>
     public string? EventIndexPath { get; set; }
 
+    /// <summary>PNG spectrogram of the decoded input (excluded from JSON).</summary>
+    [JsonIgnore] public byte[]? SpectrogramBeforePng { get; set; }
+
+    /// <summary>PNG spectrogram of the final output (excluded from JSON).</summary>
+    [JsonIgnore] public byte[]? SpectrogramAfterPng { get; set; }
+
     // Chain
     public List<ProcessRecord> Chain { get; set; } = new();
     public List<string> Warnings { get; set; } = new();

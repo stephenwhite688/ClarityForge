@@ -102,6 +102,12 @@ public sealed class RestorationOptions
     /// </summary>
     public double? TimeStretchRate { get; set; }
 
+    /// <summary>
+    /// Render before/after spectrogram PNGs onto the report for the
+    /// forensic dossier. Bounded cost (fixed ~1200×400 raster). Default true.
+    /// </summary>
+    public bool GenerateSpectrograms { get; set; } = true;
+
     /// <summary>Preset: the standard Phase-1 restoration chain.</summary>
     public static RestorationOptions Standard() => new()
     {

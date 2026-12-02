@@ -120,6 +120,17 @@ public sealed class RestorationPipeline
             AuditLogPath = auditPath,
         };
 
+        // ---- Input spectrogram (pre-processing; samples still pristine) ----
+        if (_options.GenerateSpectrograms)
+        {
+            try
+            {
+                report.SpectrogramBeforePng = Analysis.SpectrogramRenderer.RenderPng(
+                    samples, channels, sampleRate);
+            }
+            catch { /* spectrograms are presentation, never fatal */ }
+        }
+
         // ---- Acoustic event index (input, pre-processing) ----
         if (_options.BuildEventIndex)
         {
@@ -245,6 +256,17 @@ public sealed class RestorationPipeline
             {
                 report.Warnings.Add($"Time stretch failed: {ex.Message}");
             }
+        }
+
+        // ---- Output spectrogram (final PCM) ----
+        if (_options.GenerateSpectrograms)
+        {
+            try
+            {
+                report.SpectrogramAfterPng = Analysis.SpectrogramRenderer.RenderPng(
+                    samples, channels, sampleRate);
+            }
+            catch { }
         }
 
         // Frame-chain hash of the final processed PCM — proves what the
