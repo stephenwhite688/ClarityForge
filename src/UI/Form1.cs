@@ -23,6 +23,11 @@ public partial class Form1 : Form
     private readonly TextBox _outputDir = new() { Dock = DockStyle.Fill };
     private readonly ComboBox _preset = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
     private readonly CheckedListBox _chain = new() { Dock = DockStyle.Fill, CheckOnClick = true };
+    private readonly TextBox _params = new()
+    {
+        Dock = DockStyle.Bottom, Height = 58, Multiline = true,
+        ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 8f),
+    };
     private readonly CheckedListBox _extras = new() { Dock = DockStyle.Fill, CheckOnClick = true };
     private readonly Button _runButton = new() { Text = "Run Restoration", Dock = DockStyle.Fill };
     private readonly Button _batchButton = new() { Text = "Batch Folder…", Dock = DockStyle.Fill };
@@ -153,7 +158,15 @@ public partial class Form1 : Form
         _preset.SelectedIndexChanged += (_, _) => ApplyPreset();
         _chain.Dock = DockStyle.Fill;
         chainGroup.Controls.Add(_chain);
+        chainGroup.Controls.Add(_params);
         chainGroup.Controls.Add(_preset);
+        new ToolTip().SetToolTip(_params,
+            "Processor parameter overrides, one per line.\n" +
+            "Format: <processor>.<Property> = <value>\n" +
+            "e.g. dehum.FundamentalHz = 100\n" +
+            "     dehiss.OverSubtraction = 3\n" +
+            "Processors: declip declick spectralrepair dehum dehiss\n" +
+            "            dereverb comb whisper bwext loudness");
         mid.Controls.Add(chainGroup, 0, 0);
 
         var extrasGroup = new GroupBox { Text = "Forensic outputs", Dock = DockStyle.Fill };
@@ -298,7 +311,59 @@ public partial class Form1 : Form
             WriteAuditTrail = Extra("audit"),
             EmbedEvidenceInOutput = Extra("evidence"),
         };
+        ApplyParamOverrides(o);
         return o;
+    }
+
+    // Maps UI chain keys to RestorationOptions processor property names.
+    private static readonly Dictionary<string, string> ProcessorProps = new()
+    {
+        ["declip"] = nameof(RestorationOptions.Declip),
+        ["declick"] = nameof(RestorationOptions.Declick),
+        ["spectralrepair"] = nameof(RestorationOptions.SpectralRepair),
+        ["dehum"] = nameof(RestorationOptions.Dehum),
+        ["dehiss"] = nameof(RestorationOptions.Dehiss),
+        ["dereverb"] = nameof(RestorationOptions.Dereverb),
+        ["comb"] = nameof(RestorationOptions.AdaptiveComb),
+        ["whisper"] = nameof(RestorationOptions.WhisperBoost),
+        ["bwext"] = nameof(RestorationOptions.BandwidthExtension),
+        ["loudness"] = nameof(RestorationOptions.Loudness),
+    };
+
+    /// <summary>
+    /// Applies "processor.Property = value" lines from the params box to the
+    /// enabled processor instances via reflection. Invalid lines are ignored
+    /// silently — this is a power-user escape hatch, not a config format.
+    /// </summary>
+    private void ApplyParamOverrides(RestorationOptions o)
+    {
+        foreach (var rawLine in _params.Text.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            int eq = line.IndexOf('=');
+            int dot = line.IndexOf('.');
+            if (eq <= 0 || dot <= 0 || dot > eq) continue;
+            string procKey = line[..dot].Trim().ToLowerInvariant();
+            string propName = line[(dot + 1)..eq].Trim();
+            string valStr = line[(eq + 1)..].Trim();
+            if (!ProcessorProps.TryGetValue(procKey, out var optProp)) continue;
+
+            var proc = typeof(RestorationOptions).GetProperty(optProp)?.GetValue(o);
+            if (proc is null) continue;
+            var prop = proc.GetType().GetProperty(propName,
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.IgnoreCase);
+            if (prop?.CanWrite != true) continue;
+            try
+            {
+                object? val = prop.PropertyType == typeof(string)
+                    ? valStr
+                    : System.ComponentModel.TypeDescriptor.GetConverter(prop.PropertyType)
+                        .ConvertFromString(valStr);
+                prop.SetValue(proc, val);
+            }
+            catch { /* bad value — skip */ }
+        }
     }
 
     private async void RunClicked(object? s, EventArgs e)
