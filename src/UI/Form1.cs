@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -35,6 +35,13 @@ public partial class Form1 : Form
         BackColor = Color.FromArgb(24, 24, 28), ForeColor = Color.Gainsboro,
     };
     private readonly Panel _artefactPanel = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly Button _playButton = new();
+    private readonly Button _stopButton = new();
+    private readonly Label _nowPlaying = new();
+    private readonly Label _positionLabel = new();
+    private AudioForge.Engine.RealtimePlayer? _player;
+    private string? _playPath;
+    private readonly System.Windows.Forms.Timer _transportTimer = new() { Interval = 250 };
 
     private CancellationTokenSource? _cts;
     private ForensicReport? _lastReport;
@@ -60,19 +67,55 @@ public partial class Form1 : Form
 
     public Form1()
     {
-        Text = "ClarityForge â€” Audio Forensic Workstation";
+        Text = "ClarityForge - Audio Forensic Workstation";
         Width = 1180; Height = 780;
         StartPosition = FormStartPosition.CenterScreen;
 
         BuildLayout();
         LoadDefaults();
+
+        _transportTimer.Tick += (_, _) =>
+        {
+            if (_player is null) return;
+            _positionLabel.Text = $"{_player.Position:mm\\:ss} / {_player.Duration:mm\\:ss}";
+            _playButton.Text = _player.IsPaused ? "Resume" : "Pause";
+        };
+        _transportTimer.Start();
+    }
+
+    private async void PlayFile(string path)
+    {
+        try
+        {
+            _player ??= new AudioForge.Engine.RealtimePlayer();
+            _playPath = path;
+            _nowPlaying.Text = Path.GetFileName(path);
+            await _player.PlayAsync(path);
+            _player.PlaybackCompleted += (_, _) =>
+                BeginInvoke(() => { _playButton.Text = "Play"; _positionLabel.Text = ""; });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Playback failed: {ex.Message}");
+        }
+    }
+
+    private void PlayClicked(object? s, EventArgs e)
+    {
+        if (_player is { IsPlaying: true })
+        {
+            if (_player.IsPaused) _player.Resume(); else _player.Pause();
+            return;
+        }
+        if (_playPath is not null) PlayFile(_playPath);
     }
 
     private void BuildLayout()
     {
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(8) };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(8) };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
@@ -83,12 +126,12 @@ public partial class Form1 : Form
         filePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
         filePanel.Controls.Add(new Label { Text = "Input exhibit:", Anchor = AnchorStyles.Left | AnchorStyles.Top, Padding = new Padding(0, 6, 0, 0) }, 0, 0);
         filePanel.Controls.Add(_inputPath, 1, 0);
-        var browseIn = new Button { Text = "Browseâ€¦" };
+        var browseIn = new Button { Text = "Browse..." };
         browseIn.Click += BrowseInput;
         filePanel.Controls.Add(browseIn, 2, 0);
         filePanel.Controls.Add(new Label { Text = "Output folder:", Anchor = AnchorStyles.Left | AnchorStyles.Top, Padding = new Padding(0, 6, 0, 0) }, 0, 1);
         filePanel.Controls.Add(_outputDir, 1, 1);
-        var browseOut = new Button { Text = "Browseâ€¦" };
+        var browseOut = new Button { Text = "Browse..." };
         browseOut.Click += BrowseOutput;
         filePanel.Controls.Add(browseOut, 2, 1);
         root.Controls.Add(filePanel, 0, 0);
@@ -130,12 +173,31 @@ public partial class Form1 : Form
         _batchButton.Height = 30;
         _batchButton.Click += BatchClicked;
         runPanel.Controls.Add(_batchButton, 2, 0);
-        root.Controls.Add(runPanel, 0, 2);
+        root.Controls.Add(runPanel, 0, 3);
+
+        // ---- Transport (in-app playback of output / residual) ----
+        var transport = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4 };
+        transport.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
+        transport.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
+        transport.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
+        transport.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _playButton.Text = "Play"; _playButton.Dock = DockStyle.Fill;
+        _playButton.Click += PlayClicked;
+        transport.Controls.Add(_playButton, 0, 0);
+        _stopButton.Text = "Stop"; _stopButton.Dock = DockStyle.Fill;
+        _stopButton.Click += (_, _) => _player?.Stop();
+        transport.Controls.Add(_stopButton, 1, 0);
+        _nowPlaying.AutoSize = false; _nowPlaying.Dock = DockStyle.Fill;
+        _nowPlaying.TextAlign = ContentAlignment.MiddleLeft;
+        transport.Controls.Add(_nowPlaying, 2, 0);
+        _positionLabel.Dock = DockStyle.Fill; _positionLabel.TextAlign = ContentAlignment.MiddleRight;
+        transport.Controls.Add(_positionLabel, 3, 0);
+        root.Controls.Add(transport, 0, 2);
 
         // ---- Report ----
         var reportGroup = new GroupBox { Text = "Forensic report", Dock = DockStyle.Fill };
         reportGroup.Controls.Add(_report);
-        root.Controls.Add(reportGroup, 0, 3);
+        root.Controls.Add(reportGroup, 0, 4);
 
         _status.Dock = DockStyle.Bottom;
         Controls.Add(root);
@@ -258,7 +320,7 @@ public partial class Form1 : Form
 
             ShowReport(report);
             BuildArtefactLinks(report);
-            _status.Text = $"Done â†’ {output}";
+            _status.Text = $"Done -> {output}";
         }
         catch (OperationCanceledException)
         {
@@ -321,14 +383,14 @@ public partial class Form1 : Form
     {
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"INPUT  {r.InputPath}");
-        sb.AppendLine($"  sha256 {r.InputSha256[..16]}â€¦  {r.SampleRate} Hz {r.Channels}ch  {r.DurationSeconds:F1}s");
+        sb.AppendLine($"  sha256 {r.InputSha256[..16]}...  {r.SampleRate} Hz {r.Channels}ch  {r.DurationSeconds:F1}s");
         sb.AppendLine($"  decoder {r.DecoderName} ({r.DecoderBackend}) verified={r.DecoderVerified}");
         sb.AppendLine($"OUTPUT {r.OutputPath}");
-        sb.AppendLine($"  sha256 {r.OutputSha256[..16]}â€¦  codec {r.OutputCodec}");
+        sb.AppendLine($"  sha256 {r.OutputSha256[..16]}...  codec {r.OutputCodec}");
         if (r.InputFrameChainHead is not null)
-            sb.AppendLine($"  frame-chain in={r.InputFrameChainHead[..16]}â€¦ out={r.OutputFrameChainHead?[..16]}â€¦");
+            sb.AppendLine($"  frame-chain in={r.InputFrameChainHead[..16]}... out={r.OutputFrameChainHead?[..16]}...");
         sb.AppendLine();
-        sb.AppendLine("MEASUREMENTS          before â†’ after");
+        sb.AppendLine("MEASUREMENTS          before -> after");
         Row(sb, "LUFS", r.Before?.IntegratedLufs, r.After?.IntegratedLufs, "F1");
         Row(sb, "True peak dBTP", r.Before?.TruePeakDbTp, r.After?.TruePeakDbTp, "F2");
         Row(sb, "Clipped samples", r.Before?.ClippedSamples, r.After?.ClippedSamples, "N0");
@@ -349,7 +411,7 @@ public partial class Form1 : Form
             sb.AppendLine();
             sb.AppendLine("AUTHENTICITY");
             if (a.SyntheticScore is not null)
-                sb.AppendLine($"  synthetic screen {a.SyntheticScore:F2} â€” {(a.SyntheticFlags.Count > 0 ? string.Join("; ", a.SyntheticFlags.Take(3)) : "clean")}");
+                sb.AppendLine($"  synthetic screen {a.SyntheticScore:F2} - {(a.SyntheticFlags.Count > 0 ? string.Join("; ", a.SyntheticFlags.Take(3)) : "clean")}");
             if (a.EnfDetected == true) sb.AppendLine($"  ENF {a.EnfGridHz:F0} Hz conf {a.EnfConfidence:F2}");
             if (a.SpliceCandidateCount > 0) sb.AppendLine($"  splice candidates {a.SpliceCandidateCount}");
             foreach (var o in a.ContainerObservations.Take(4)) sb.AppendLine($"  container: {o}");
@@ -373,26 +435,30 @@ public partial class Form1 : Form
             float f => f.ToString(fmt),
             long l => l.ToString("N0"),
             int i => i.ToString("N0"),
-            _ => v?.ToString() ?? "â€”",
+            _ => v?.ToString() ?? "-",
         };
         sb.AppendLine($"  {label,-16} {F(b),10} -> {F(a),10}");
     }
 
     private void BuildArtefactLinks(ForensicReport r)
     {
-        void Add(string label, string? path)
+        void Add(string label, string? path, bool play = false)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
             var b = new Button { Text = label, AutoSize = true, Margin = new Padding(4) };
             var p = path;
-            b.Click += (_, _) => Process.Start(new ProcessStartInfo(p) { UseShellExecute = true });
+            b.Click += (_, _) =>
+            {
+                if (play) PlayFile(p);
+                else Process.Start(new ProcessStartInfo(p) { UseShellExecute = true });
+            };
             _artefactPanel.Controls.Add(b);
         }
-        Add("â–¶ Play output", r.OutputPath);
+        Add("Play output", r.OutputPath, play: true);
         string reportPath = Path.ChangeExtension(r.OutputPath, null) + ".forensic.json";
         Add("Forensic JSON", reportPath);
         Add("Dossier (HTML)", Path.ChangeExtension(reportPath, ".dossier.html"));
-        Add("Residual bus", r.ResidualPath);
+        Add("Residual bus", r.ResidualPath, play: true);
         Add("Event index", r.EventIndexPath);
         Add("Audit log", r.AuditLogPath);
         Add("Open folder", Path.GetDirectoryName(r.OutputPath));
@@ -401,6 +467,9 @@ public partial class Form1 : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         _cts?.Cancel();
+        _player?.Stop();
+        _player?.Dispose();
+        _transportTimer.Stop();
         base.OnFormClosing(e);
     }
 }
