@@ -47,6 +47,7 @@ namespace ClarityForge.Cli
                     "batch" => await BatchAsync(args[1..]),
                     "index" => await IndexAsync(args[1..]),
                     "query" => await QueryAsync(args[1..]),
+                    "cqt" => await CqtAsync(args[1..]),
                     _ => Unknown(args[0]),
                 };
             }
@@ -74,6 +75,7 @@ namespace ClarityForge.Cli
                 batch   <inDir> <outDir> [flags]     process every supported file
                 index   <input> [outPrefix]          build acoustic event index (JSON+CSV)
                 query   <index.json> [filters]       search an event index
+                cqt     <input> [seconds]            constant-Q tonal peak listing
 
                 --chain name,name,...   processors (default: declip,declick,dehum,loudness)
                 --set proc.Prop=value   override a processor parameter
@@ -279,23 +281,7 @@ namespace ClarityForge.Cli
             string prefix = args.Length > 1 ? args[1]
                 : Path.ChangeExtension(input, null);
 
-            using var stream = await AudioForge.IO.Codecs.CodecManager.ReadAsync(input, CancellationToken.None);
-            int channels = stream.Channels;
-            int sampleRate = stream.SampleRate;
-            long totalFrames = stream.TotalFrames;
-            var samples = new float[(int)(totalFrames * channels)];
-            int filled = 0;
-            var scratch = new float[1 << 18];
-            while (filled < samples.Length)
-            {
-                int frames = stream.ReadFramesInto(scratch,
-                    Math.Min(scratch.Length / channels, (samples.Length - filled) / channels));
-                if (frames <= 0) break;
-                Array.Copy(scratch, 0, samples, filled, frames * channels);
-                filled += frames * channels;
-            }
-            if (filled < samples.Length) Array.Resize(ref samples, filled);
-
+            var (samples, channels, sampleRate) = await ReadAllAsync(input);
             var index = AudioForge.Analysis.EventIndexer.Analyze(samples, channels, sampleRate);
 
             string jsonPath = prefix + ".events.json";
@@ -347,6 +333,52 @@ namespace ClarityForge.Cli
             }
             if (hits.Count > 200) Console.WriteLine($"  ... {hits.Count - 200} more");
             return 0;
+        }
+
+        /// <summary>Constant-Q tonal peak listing for a file segment.</summary>
+        private static async Task<int> CqtAsync(string[] args)
+        {
+            if (args.Length < 1) { PrintUsage(); return 1; }
+            string input = args[0];
+            double seconds = args.Length > 1 ? double.Parse(args[1]) : 4.0;
+
+            var (samples, channels, sampleRate) = await ReadAllAsync(input);
+            // Mono downmix, capped at `seconds`.
+            int frames = (int)Math.Min(samples.Length / channels, seconds * sampleRate);
+            var mono = new float[frames];
+            for (int i = 0; i < frames; i++)
+            {
+                double s = 0;
+                for (int c = 0; c < channels; c++) s += samples[i * channels + c];
+                mono[i] = (float)(s / channels);
+            }
+
+            var peaks = AudioForge.DSP.Analysis.ConstantQ.Peaks(mono, sampleRate);
+            Console.WriteLine($"{peaks.Length} CQT peak(s) above median+12dB ({seconds}s, {sampleRate}Hz):");
+            foreach (var p in peaks.Take(40))
+                Console.WriteLine($"  {p.FrequencyHz,10:F2} Hz   {p.MagnitudeDb,7:F1} dB");
+            return 0;
+        }
+
+        /// <summary>Shared decode helper for index/cqt commands.</summary>
+        private static async Task<(float[] samples, int channels, int sampleRate)> ReadAllAsync(string path)
+        {
+            using var stream = await AudioForge.IO.Codecs.CodecManager.ReadAsync(path, CancellationToken.None);
+            int channels = stream.Channels, sampleRate = stream.SampleRate;
+            long totalFrames = stream.TotalFrames;
+            var buffer = new float[(int)(totalFrames * channels)];
+            int filled = 0;
+            var scratch = new float[1 << 18];
+            while (filled < buffer.Length)
+            {
+                int frames = stream.ReadFramesInto(scratch,
+                    Math.Min(scratch.Length / channels, (buffer.Length - filled) / channels));
+                if (frames <= 0) break;
+                Array.Copy(scratch, 0, buffer, filled, frames * channels);
+                filled += frames * channels;
+            }
+            if (filled < buffer.Length) Array.Resize(ref buffer, filled);
+            return (buffer, channels, sampleRate);
         }
 
         private static string Sanitize(string s) =>
