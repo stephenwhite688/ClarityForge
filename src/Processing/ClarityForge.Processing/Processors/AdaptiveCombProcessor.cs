@@ -52,8 +52,12 @@ public sealed class AdaptiveCombProcessor : IAudioProcessor
         if (samples.Length == 0) return new Dictionary<string, object?>();
 
         // Pitch contour on a mono downmix (interference is typically common-mode).
+        // Frame length must contain several f₀ periods for reliable
+        // autocorrelation — scale it with the lowest frequency of interest
+        // (46 ms is marginal below ~80 Hz; 92 ms covers 50 Hz hum).
+        double frameMs = Math.Max(46.0, Math.Min(200.0, 4000.0 / MinFreqHz));
         var pitch = PitchTracker.Analyze(samples, channels, sampleRate,
-            frameMs: 46.0, hopMs: 23.0, minFreq: MinFreqHz, maxFreq: MaxFreqHz);
+            frameMs: frameMs, hopMs: frameMs / 2, minFreq: MinFreqHz, maxFreq: MaxFreqHz);
 
         var voiced = pitch.Frames.Where(f => f.Confidence >= MinConfidence && f.FrequencyHz > 0)
             .OrderBy(f => f.TimeSeconds).ToArray();
