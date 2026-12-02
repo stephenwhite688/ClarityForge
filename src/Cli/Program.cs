@@ -84,8 +84,9 @@ namespace ClarityForge.Cli
                 --chain name,name,...   processors (default: declip,declick,dehum,loudness)
                 --set proc.Prop=value   override a processor parameter
                                        (repeatable; e.g. --set dehum.FundamentalHz=100)
+                --stretch [rate]        WSOLA pitch-locked time stretch (default 0.8x)
                 --no-<extra>            disable an extra output
-                extras: auth residual stoi events audit evidence dossier spectrograms
+                extras: auth residual stoi events speakers audit evidence dossier spectrograms
                 """);
         }
 
@@ -110,6 +111,7 @@ namespace ClarityForge.Cli
             var chain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var sets = new List<string>();
+            double? stretchRate = null;
             string? chainArg = defaultChain;
 
             for (int i = 0; i < flags.Length; i++)
@@ -117,6 +119,9 @@ namespace ClarityForge.Cli
                 string f = flags[i];
                 if (f == "--chain" && i + 1 < flags.Length) chainArg = flags[++i];
                 else if (f == "--set" && i + 1 < flags.Length) sets.Add(flags[++i]);
+                else if (f == "--stretch")
+                    stretchRate = i + 1 < flags.Length && !flags[i + 1].StartsWith("--")
+                        ? double.Parse(flags[++i]) : 0.8;
                 else if (f.StartsWith("--no-", StringComparison.Ordinal))
                     disabled.Add(f[5..]);
                 else if (f.StartsWith("--", StringComparison.Ordinal))
@@ -156,6 +161,7 @@ namespace ClarityForge.Cli
                 WriteAuditTrail = Extra("audit"),
                 EmbedEvidenceInOutput = Extra("evidence"),
                 GenerateSpectrograms = Extra("spectrograms"),
+                TimeStretchRate = stretchRate,
             };
             ApplySets(o, sets);
             return o;
@@ -173,6 +179,13 @@ namespace ClarityForge.Cli
                 string procKey = s[..dot].Trim();
                 string propName = s[(dot + 1)..eq].Trim();
                 string valStr = s[(eq + 1)..].Trim();
+                if (procKey.Equals("stretch", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!propName.Equals("Rate", StringComparison.OrdinalIgnoreCase))
+                        throw new ArgumentException($"unknown stretch property '{propName}'");
+                    o.TimeStretchRate = double.Parse(valStr);
+                    continue;
+                }
                 if (!ProcessorProps.TryGetValue(procKey, out var optProp))
                     throw new ArgumentException($"unknown processor '{procKey}' in --set");
 

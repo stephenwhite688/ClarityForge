@@ -74,6 +74,7 @@ public partial class Form1 : Form
         ("speakers", "Speaker voiceprint index (.speakers.json)"),
         ("audit", "Hash-chained audit log"),
         ("evidence", "Embed evidence in WAV (bext+CFGR)"),
+        ("stretch", "WSOLA time-stretch (set rate below)"),
         ("dossier", "HTML forensic dossier"),
     };
 
@@ -315,6 +316,23 @@ public partial class Form1 : Form
             WriteAuditTrail = Extra("audit"),
             EmbedEvidenceInOutput = Extra("evidence"),
         };
+        // WSOLA stretch: only when the extra is ticked; rate comes from a
+        // params-box line "stretch.Rate = 0.8" (default 0.8x for mumbled speech).
+        if (Extra("stretch"))
+        {
+            double rate = 0.8;
+            foreach (var rawLine in _params.Text.Split('\n'))
+            {
+                var line = rawLine.Trim();
+                if (line.StartsWith("stretch.Rate", StringComparison.OrdinalIgnoreCase)
+                    && line.Contains('='))
+                {
+                    var v = line[(line.IndexOf('=') + 1)..].Trim();
+                    if (double.TryParse(v, out var r) && r is > 0.25 and < 4.0) rate = r;
+                }
+            }
+            o.TimeStretchRate = rate;
+        }
         ApplyParamOverrides(o);
         return o;
     }
