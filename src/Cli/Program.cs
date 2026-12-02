@@ -45,6 +45,8 @@ namespace ClarityForge.Cli
                     "restore" => await RestoreAsync(args[1..]),
                     "compare" => await CompareAsync(args[1..]),
                     "batch" => await BatchAsync(args[1..]),
+                    "index" => await IndexAsync(args[1..]),
+                    "query" => await QueryAsync(args[1..]),
                     _ => Unknown(args[0]),
                 };
             }
@@ -70,6 +72,8 @@ namespace ClarityForge.Cli
                 restore <input> <output> [flags]     run the pipeline on one file
                 compare <input> <outdir> --a S --b S run hypothesis branches A/B
                 batch   <inDir> <outDir> [flags]     process every supported file
+                index   <input> [outPrefix]          build acoustic event index (JSON+CSV)
+                query   <index.json> [filters]       search an event index
 
                 --chain name,name,...   processors (default: declip,declick,dehum,loudness)
                 --set proc.Prop=value   override a processor parameter
@@ -265,6 +269,84 @@ namespace ClarityForge.Cli
             }
             Console.WriteLine($"batch complete: {ok} ok, {fail} failed");
             return fail == 0 ? 0 : 1;
+        }
+
+        /// <summary>Decodes a file and writes .events.json + .events.csv.</summary>
+        private static async Task<int> IndexAsync(string[] args)
+        {
+            if (args.Length < 1) { PrintUsage(); return 1; }
+            string input = args[0];
+            string prefix = args.Length > 1 ? args[1]
+                : Path.ChangeExtension(input, null);
+
+            using var stream = await AudioForge.IO.Codecs.CodecManager.ReadAsync(input, CancellationToken.None);
+            int channels = stream.Channels;
+            int sampleRate = stream.SampleRate;
+            long totalFrames = stream.TotalFrames;
+            var samples = new float[(int)(totalFrames * channels)];
+            int filled = 0;
+            var scratch = new float[1 << 18];
+            while (filled < samples.Length)
+            {
+                int frames = stream.ReadFramesInto(scratch,
+                    Math.Min(scratch.Length / channels, (samples.Length - filled) / channels));
+                if (frames <= 0) break;
+                Array.Copy(scratch, 0, samples, filled, frames * channels);
+                filled += frames * channels;
+            }
+            if (filled < samples.Length) Array.Resize(ref samples, filled);
+
+            var index = AudioForge.Analysis.EventIndexer.Analyze(samples, channels, sampleRate);
+
+            string jsonPath = prefix + ".events.json";
+            string csvPath = prefix + ".events.csv";
+            await File.WriteAllTextAsync(jsonPath,
+                System.Text.Json.JsonSerializer.Serialize(index));
+            await File.WriteAllTextAsync(csvPath, AudioForge.Analysis.EventIndexer.ToCsv(index));
+
+            Console.WriteLine($"index  {jsonPath}");
+            Console.WriteLine($"csv    {csvPath}");
+            Console.WriteLine($"events {index.Events.Count} " +
+                $"({string.Join(", ", index.CountsByType.Select(kv => $"{kv.Key}:{kv.Value}"))})");
+            return 0;
+        }
+
+        /// <summary>Queries an .events.json index.</summary>
+        private static async Task<int> QueryAsync(string[] args)
+        {
+            if (args.Length < 1) { PrintUsage(); return 1; }
+            var index = System.Text.Json.JsonSerializer.Deserialize<AudioForge.Analysis.EventIndexer.EventIndex>(
+                await File.ReadAllTextAsync(args[0]))
+                ?? throw new InvalidDataException("empty or invalid index file");
+
+            string? type = null; double? t0 = null, t1 = null, f0 = null, f1 = null;
+            for (int i = 1; i < args.Length; i++)
+            {
+                string a = args[i];
+                string val = i + 1 < args.Length ? args[++i] : "";
+                switch (a)
+                {
+                    case "--type": type = val; break;
+                    case "--from": t0 = double.Parse(val); break;
+                    case "--to": t1 = double.Parse(val); break;
+                    case "--freq": f0 = double.Parse(val); break;
+                    case "--freq-max": f1 = double.Parse(val); break;
+                    default: throw new ArgumentException($"unknown query flag '{a}'");
+                }
+            }
+
+            var hits = AudioForge.Analysis.EventIndexer.Query(index,
+                type: type, minTime: t0, maxTime: t1, minFreqHz: f0, maxFreqHz: f1);
+            Console.WriteLine($"{hits.Count} event(s)");
+            foreach (var e in hits.Take(200))
+            {
+                Console.WriteLine($"  {e.TimeSeconds,10:F3}s  {e.Type,-9}" +
+                    (e.FrequencyHz is { } fq ? $"  {fq,8:F1} Hz" : "") +
+                    (e.DurationSeconds is { } d ? $"  {d,6:F2}s" : "") +
+                    $"  score {e.Score:F2}");
+            }
+            if (hits.Count > 200) Console.WriteLine($"  ... {hits.Count - 200} more");
+            return 0;
         }
 
         private static string Sanitize(string s) =>
