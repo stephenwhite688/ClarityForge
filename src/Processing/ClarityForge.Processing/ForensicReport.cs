@@ -93,6 +93,12 @@ public sealed class ForensicReport
     /// <summary>Path of the acoustic event index JSON, when built.</summary>
     public string? EventIndexPath { get; set; }
 
+    /// <summary>Path of the CSV companion to the event index, when built.</summary>
+    public string? EventIndexCsvPath { get; set; }
+
+    /// <summary>Event counts by type (transient/tonal/speech/silence), for dossier display.</summary>
+    public Dictionary<string, int>? EventCountsByType { get; set; }
+
     /// <summary>PNG spectrogram of the decoded input (excluded from JSON).</summary>
     [JsonIgnore] public byte[]? SpectrogramBeforePng { get; set; }
 

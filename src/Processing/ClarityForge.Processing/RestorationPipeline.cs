@@ -144,9 +144,17 @@ public sealed class RestorationPipeline
                         new JsonSerializerOptions { WriteIndented = false }),
                     cancellationToken);
                 report.EventIndexPath = eventsPath;
+                report.EventCountsByType = new Dictionary<string, int>(events.CountsByType);
+                // CSV companion for spreadsheet/case-management import.
+                string csvPath = Path.ChangeExtension(eventsPath, ".csv");
+                await File.WriteAllTextAsync(csvPath,
+                    AudioForge.Analysis.EventIndexer.ToCsv(events),
+                    cancellationToken);
+                report.EventIndexCsvPath = csvPath;
                 audit?.Record("events.index", "pipeline", new
                 {
                     eventsPath = Path.GetFullPath(eventsPath),
+                    csvPath = Path.GetFullPath(csvPath),
                     frames = events.FrameCount,
                     counts = events.CountsByType,
                 });

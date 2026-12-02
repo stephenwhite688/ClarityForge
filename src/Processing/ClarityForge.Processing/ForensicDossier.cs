@@ -158,6 +158,17 @@ th{background:#eee} code,pre{font-family:Consolas,monospace;background:#f4f4f4;p
             sb.Append("</div>\n");
         }
 
+        // ---- Acoustic event index ----
+        if (report.EventCountsByType is { Count: > 0 } counts)
+        {
+            sb.Append("<h3>Acoustic Event Index</h3>\n<table><tr><th>Event type</th><th>Count</th></tr>\n");
+            foreach (var kv in counts.OrderBy(kv => kv.Key))
+                sb.Append($"<tr><td>{Esc(kv.Key)}</td><td>{kv.Value}</td></tr>\n");
+            sb.Append("</table>\n");
+            if (report.EventIndexCsvPath is not null)
+                sb.Append($"<p class=\"muted\">Full index: <code>{Esc(report.EventIndexCsvPath)}</code></p>\n");
+        }
+
         // ---- Process chain ----
         sb.Append("<h2>5. Processing Chain</h2>\n<table><tr><th>#</th><th>Process</th><th>Parameters / statistics</th></tr>\n");
         int idx = 0;
