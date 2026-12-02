@@ -48,7 +48,9 @@ public partial class Form1 : Form
 
     private static readonly (string Key, string Label)[] ChainItems =
     {
-        ("declip", "De-clip"), ("declick", "De-click"), ("dehum", "De-hum (50/60 Hz)"),
+        ("declip", "De-clip"), ("declick", "De-click"),
+        ("spectralrepair", "Spectral repair (dropouts)"),
+        ("dehum", "De-hum (50/60 Hz)"),
         ("dehiss", "De-hiss (spectral denoise)"), ("dereverb", "De-reverb (WPE)"),
         ("comb", "Adaptive comb (engine/hum)"), ("whisper", "Whisper boost"),
         ("bwext", "Bandwidth extension"), ("loudness", "Loudness normalise (-23 LUFS)"),
@@ -267,6 +269,7 @@ public partial class Form1 : Form
         {
             Declip = On("declip") ? new DeclipProcessor() : null,
             Declick = On("declick") ? new DeclickProcessor() : null,
+            SpectralRepair = On("spectralrepair") ? new SpectralRepairProcessor() : null,
             Dehum = On("dehum") ? new DehumProcessor() : null,
             Dehiss = On("dehiss") ? new DehissProcessor() : null,
             Dereverb = On("dereverb") ? new DereverbProcessor() : null,
@@ -316,7 +319,8 @@ public partial class Form1 : Form
             // way BatchRunner does.
             string reportPath = Path.ChangeExtension(output, null) + ".forensic.json";
             report.SaveTo(reportPath);
-            ForensicDossier.Write(report, Path.ChangeExtension(reportPath, ".dossier.html"));
+            if (Extra("dossier"))
+                ForensicDossier.Write(report, Path.ChangeExtension(reportPath, ".dossier.html"));
 
             ShowReport(report);
             BuildArtefactLinks(report);

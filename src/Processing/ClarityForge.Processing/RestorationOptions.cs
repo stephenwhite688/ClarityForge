@@ -15,6 +15,9 @@ public sealed class RestorationOptions
     /// <summary>De-click settings, or null to skip.</summary>
     public DeclickProcessor? Declick { get; set; }
 
+    /// <summary>Spectral repair (dropout interpolation) settings, or null to skip.</summary>
+    public SpectralRepairProcessor? SpectralRepair { get; set; }
+
     /// <summary>De-hum settings, or null to skip.</summary>
     public DehumProcessor? Dehum { get; set; }
 
