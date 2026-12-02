@@ -586,6 +586,8 @@ public partial class Form1 : Form
         Add("Dossier (HTML)", Path.ChangeExtension(reportPath, ".dossier.html"));
         Add("Residual bus", r.ResidualPath, play: true);
         Add("Event index", r.EventIndexPath);
+        Add("Event index (CSV)", r.EventIndexCsvPath);
+        Add("Speaker index", r.SpeakerIndexPath);
         Add("Audit log", r.AuditLogPath);
         Add("Open folder", Path.GetDirectoryName(r.OutputPath));
     }
