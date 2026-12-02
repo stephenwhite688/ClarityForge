@@ -120,6 +120,32 @@ public sealed class RestorationPipeline
             AuditLogPath = auditPath,
         };
 
+        // ---- Acoustic event index (input, pre-processing) ----
+        if (_options.BuildEventIndex)
+        {
+            try
+            {
+                var events = AudioForge.Analysis.EventIndexer.Analyze(
+                    samples, channels, sampleRate);
+                string eventsPath = Path.ChangeExtension(outputPath, null) + ".events.json";
+                await File.WriteAllTextAsync(eventsPath,
+                    JsonSerializer.Serialize(events,
+                        new JsonSerializerOptions { WriteIndented = false }),
+                    cancellationToken);
+                report.EventIndexPath = eventsPath;
+                audit?.Record("events.index", "pipeline", new
+                {
+                    eventsPath = Path.GetFullPath(eventsPath),
+                    frames = events.FrameCount,
+                    counts = events.CountsByType,
+                });
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                report.Warnings.Add($"Event indexing failed: {ex.Message}");
+            }
+        }
+
         // ---- Process chain (fixed order) ----
         var processors = new (IAudioProcessor? Proc, string Stage)[]
         {

@@ -86,6 +86,14 @@ public sealed class RestorationOptions
     /// </summary>
     public bool ComputeStoi { get; set; }
 
+    /// <summary>
+    /// Build an acoustic event index of the input (transients, tonal
+    /// segments, speech/silence regions) and write it to
+    /// <c>&lt;output&gt;.events.json</c> for no-transcript search.
+    /// Costs roughly real-time FFT analysis. Default false.
+    /// </summary>
+    public bool BuildEventIndex { get; set; }
+
     /// <summary>Preset: the standard Phase-1 restoration chain.</summary>
     public static RestorationOptions Standard() => new()
     {

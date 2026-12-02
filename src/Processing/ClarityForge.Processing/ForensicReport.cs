@@ -90,6 +90,9 @@ public sealed class ForensicReport
     /// <summary>STOI(input → output): intelligibility preservation, 0..1, when computed.</summary>
     public double? StoiInputToOutput { get; set; }
 
+    /// <summary>Path of the acoustic event index JSON, when built.</summary>
+    public string? EventIndexPath { get; set; }
+
     // Chain
     public List<ProcessRecord> Chain { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
