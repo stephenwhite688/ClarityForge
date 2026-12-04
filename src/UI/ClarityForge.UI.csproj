@@ -8,9 +8,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>ClarityForge.UI</RootNamespace>
     <AssemblyName>ClarityForge</AssemblyName>
+    <ApplicationIcon>Assets\Main\clarityforge.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Include="Assets\Main\clarityforge.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Main\clarityforge.png" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.DSP\AudioForge.DSP.csproj" />
     <ProjectReference Include="..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.IO.Codecs\AudioForge.IO.Codecs.csproj" />
     <ProjectReference Include="..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.Analysis\AudioForge.Analysis.csproj" />

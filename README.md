@@ -1,5 +1,7 @@
 # ClarityForge
 
+<p align="center"><img src="docs/clarityforge-icon.png" width="160" alt="ClarityForge icon" /></p>
+
 Audio forensics and restoration workstation for Windows — built on the
 open-source **AudioForge SoundEngine**.
 
