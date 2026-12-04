@@ -7,7 +7,7 @@ using ClarityForge.Processing.Processors;
 //   clarityforge compare <input> <outdir> --a "declip,dehum" --b "declip,dehum,dehiss,dereverb"
 //   clarityforge batch   <inputDir> <outDir> [same chain flags]
 //
-// Chain flags: declip declick spectralrepair dehum dehiss dereverb comb
+// Chain flags: declip declick decrackle dethump spectralrepair dehum dehiss dereverb comb
 //              whisper bwext loudness
 // Extra flags (default on where sensible): auth residual stoi events audit
 //              evidence dossier spectrograms
@@ -20,7 +20,7 @@ namespace ClarityForge.Cli
     {
         private static readonly HashSet<string> ChainNames = new(StringComparer.OrdinalIgnoreCase)
         {
-            "declip", "declick", "spectralrepair", "tonenotch", "dehum", "dehiss",
+            "declip", "declick", "decrackle", "dethump", "spectralrepair", "tonenotch", "dehum", "dehiss",
             "dereverb", "comb", "whisper", "bwext", "loudness",
         };
 
@@ -94,6 +94,8 @@ namespace ClarityForge.Cli
         {
             ["declip"] = nameof(RestorationOptions.Declip),
             ["declick"] = nameof(RestorationOptions.Declick),
+            ["decrackle"] = nameof(RestorationOptions.Decrackle),
+            ["dethump"] = nameof(RestorationOptions.Dethump),
             ["spectralrepair"] = nameof(RestorationOptions.SpectralRepair),
             ["tonenotch"] = nameof(RestorationOptions.ToneNotch),
             ["dehum"] = nameof(RestorationOptions.Dehum),
@@ -144,6 +146,8 @@ namespace ClarityForge.Cli
             {
                 Declip = On("declip") ? new DeclipProcessor() : null,
                 Declick = On("declick") ? new DeclickProcessor() : null,
+                Decrackle = On("decrackle") ? new DecrackleProcessor() : null,
+                Dethump = On("dethump") ? new DethumpProcessor() : null,
                 SpectralRepair = On("spectralrepair") ? new SpectralRepairProcessor() : null,
                 ToneNotch = On("tonenotch") ? new ToneNotchProcessor() : null,
                 Dehum = On("dehum") ? new DehumProcessor() : null,

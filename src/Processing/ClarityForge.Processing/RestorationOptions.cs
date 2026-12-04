@@ -15,6 +15,12 @@ public sealed class RestorationOptions
     /// <summary>De-click settings, or null to skip.</summary>
     public DeclickProcessor? Declick { get; set; }
 
+    /// <summary>De-crackle (dense low-level crackle) settings, or null to skip.</summary>
+    public DecrackleProcessor? Decrackle { get; set; }
+
+    /// <summary>De-thump (LF transient) settings, or null to skip.</summary>
+    public DethumpProcessor? Dethump { get; set; }
+
     /// <summary>Spectral repair (dropout interpolation) settings, or null to skip.</summary>
     public SpectralRepairProcessor? SpectralRepair { get; set; }
 

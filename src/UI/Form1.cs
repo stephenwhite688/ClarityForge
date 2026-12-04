@@ -57,6 +57,7 @@ public partial class Form1 : Form
     private static readonly (string Key, string Label)[] ChainItems =
     {
         ("declip", "De-clip"), ("declick", "De-click"),
+        ("decrackle", "De-crackle (ground noise)"), ("dethump", "De-thump (LF bumps)"),
         ("spectralrepair", "Spectral repair (dropouts)"),
         ("tonenotch", "Tone notch (CQT whistles)"),
         ("dehum", "De-hum (50/60 Hz)"),
@@ -168,7 +169,7 @@ public partial class Form1 : Form
             "Format: <processor>.<Property> = <value>\n" +
             "e.g. dehum.FundamentalHz = 100\n" +
             "     dehiss.OverSubtraction = 3\n" +
-            "Processors: declip declick spectralrepair dehum dehiss\n" +
+            "Processors: declip declick decrackle dethump spectralrepair dehum dehiss\n" +
             "            dereverb comb whisper bwext loudness");
         mid.Controls.Add(chainGroup, 0, 0);
 
@@ -299,6 +300,8 @@ public partial class Form1 : Form
         {
             Declip = On("declip") ? new DeclipProcessor() : null,
             Declick = On("declick") ? new DeclickProcessor() : null,
+            Decrackle = On("decrackle") ? new DecrackleProcessor() : null,
+            Dethump = On("dethump") ? new DethumpProcessor() : null,
             SpectralRepair = On("spectralrepair") ? new SpectralRepairProcessor() : null,
             ToneNotch = On("tonenotch") ? new ToneNotchProcessor() : null,
             Dehum = On("dehum") ? new DehumProcessor() : null,
@@ -342,6 +345,8 @@ public partial class Form1 : Form
     {
         ["declip"] = nameof(RestorationOptions.Declip),
         ["declick"] = nameof(RestorationOptions.Declick),
+        ["decrackle"] = nameof(RestorationOptions.Decrackle),
+        ["dethump"] = nameof(RestorationOptions.Dethump),
         ["spectralrepair"] = nameof(RestorationOptions.SpectralRepair),
         ["tonenotch"] = nameof(RestorationOptions.ToneNotch),
         ["dehum"] = nameof(RestorationOptions.Dehum),
