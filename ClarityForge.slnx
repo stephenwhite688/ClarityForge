@@ -21,6 +21,6 @@
     <Project Path="src/Processing/ClarityForge.Processing/ClarityForge.Processing.csproj" />
   </Folder>
   <Folder Name="/src/UI/">
-    <Project Path="src/UI/ClarityForge.UI.csproj" />
+    <Project DefaultStartup="true" Path="src/UI/ClarityForge.UI.csproj" />
   </Folder>
 </Solution>
