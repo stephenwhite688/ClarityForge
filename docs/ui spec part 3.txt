@@ -1,0 +1,28 @@
+
+1. The Psychoacoustic &amp; Ear-Fatigue Protection Suite (Top-Right Telemetry)
+Forensic analysts often spend 6 to 10 hours listening to heavily distorted, shrill, or ultra-low-level audio on loop, which causes temporary threshold shifts (ear fatigue) and cognitive bias.
+Live Acoustic Exposure Dosimeter (NIOSH/OSHA Standard): A real-time cumulative sound-dose bar at the top of the monitor section. It tracks exact dB SPL exposure (calibrated to the user's specific headphone model via a pull-down profile) and alerts the analyst when listening fatigue reaches a threshold where auditory illusions ("pareidolia"—hearing words that aren't there) become statistically likely.
+Sub-Harmonic &amp; Ultrasonic Translator Bar: A dedicated toggle and frequency-shift dial (÷2, ÷4, ÷8 octave pitch-down without changing playback speed). This allows analysts to hear ultrasonic anomalies (like switching power supplies, dog whistles, or hidden tampering tones above 20 kHz) shifted straight down into human hearing range.
+Binaural Spatializer Pad (X/Y Vector Square): A 2D touch/mouse pad in the monitor section that lets the analyst spatially separate overlapping voices in stereo space—placing Speaker A at 30° Left and Speaker B at 30° Right inside their headphones using Head-Related Transfer Functions (HRTF) to exploit the brain's natural "cocktail party effect."
+
+2. Multi-Track "Forensic Timeline" &amp; Sync Lanes (Above Spectral Canvas)
+Real-world evidence rarely comes from a single clean recorder. Analysts often combine an emergency services dispatch recording, a bodycam, a dashcam, and a bystander's smartphone video of the same event.
+Clock-Drift &amp; Crystal Oscillator Compensator: Consumer devices (especially cheap DVRs and phones) have slightly inaccurate internal clocks, causing audio to drift out of sync by several frames every minute. The UI includes an Elastic Time-Stretch Anchor Tool directly on the timeline—analysts drop a pin at the start and end of two recordings, and the UI displays the exact clock-drift ratio (e.g., +0.0142%) and locks them together at the sub-sample level.
+ENF (Electric Network Frequency) Global Grid Matcher: A dedicated thin lane running along the bottom of the spectrogram showing the 50 Hz (UK/Europe) or 60 Hz (North America) power-grid hum extracted from the background noise. Clicking "Match Grid Database" opens a floating map and timestamp correlation graph that visually snaps the recording to the exact date, time, and power grid region where it was recorded.
+
+3. Tactile Micro-Controls &amp; "Surgical" Spectral Tools
+Harmonic Comb Brushing Tool: When hovering over the spectrogram, scrolling the Alt + Mouse Wheel dynamically spawns a ladder of parallel cursor lines spaced at exact integer multiples (1f, 2f, 3f, 4f...) of the fundamental frequency. Painting with this brush cleanly lifts or suppresses an entire voice or buzzing motor across all harmonics simultaneously without touching frequencies in between.
+Formant &amp; Vowel Space Plotter (Floating Widget): A real-time F1/F2 vowel-triangle scatter plot. As the playhead moves across a disputed syllable, a glowing dot traces the speaker's vocal tract resonance, helping analysts prove objectively whether a muffled sound is an "ah" or an "oh" vowel rather than relying on subjective guessing.
+Variable-Speed Tape-Scrub Wheel (Jog/Shuttle HUD): Pressing and holding J / K / L or dragging a virtual weighted flywheel on screen lets the analyst scrub forward and backward smoothly from 0.05x speed (ultra-slow motion with pitch-preservation) up to 4.0x speed, mimicking physical reel-to-reel tape rocking.
+
+4. Blind-Testing &amp; Bias-Elimination Mode ("Peer Review Mode")
+In forensic science, confirmation bias (hearing what police or lawyers told you is on the tape) is the biggest threat to courtroom credibility.
+Blind Verification Curtain: A single button (CTRL + SHIFT + B) that collapses the transcript, hides all case notes, anonymizes track names, and scrambles the order of A/B comparison toggles (Stream X vs. Stream Y). A second forensic examiner can sit at the workstation, listen objectively, type what they hear into a blind log, and unlock the curtain afterward to compare results—generating an automatic Inter-Examiner Reliability Score for court.
+
+5. Customizable Workspaces &amp; Multi-Monitor Pop-Outs
+Tear-Off Docking Tabs: Every panel (Spectrogram, Node Graph, Hex Inspector, Video PiP, Formant Plotter) has a pop-out icon in its top-right corner, allowing an analyst with a triple-monitor lab setup to run the Spectral Canvas on a 4K center screen, the Node Graph &amp; Monitoring Console on the left screen, and Synchronized Video + Court Transcripts on the right screen.
+Task-Specific UI Presets (Top-Right Pull-Down):
+01_AUTHENTICATION (Maximizes Hex View, ENF Lane, Phase Scope, and Anomaly Heatmap; hides enhancement filters).
+02_SPEECH_CLARIFICATION (Maximizes Spectral Canvas, Node Graph, Binaural Spatializer, and Faders).
+03_ACOUSTIC_BALLISTICS (Switches timeline ruler to milliseconds/distance-in-meters for calculating gunshot muzzle-blast vs. supersonic crack delays).
+04_COURT_PRESENTATION (Hides all complex engineering knobs and displays only a clean, high-contrast Waveform, Transcript, and RAW / ENHANCED toggle for juries).

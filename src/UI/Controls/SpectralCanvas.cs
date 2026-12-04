@@ -1,0 +1,535 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+using ClarityForge.UI.Audio;
+
+namespace ClarityForge.UI.Controls;
+
+/// <summary>
+/// The centre-stage spectral canvas: spectrogram bitmap + waveform overlay,
+/// scroll-zoom time/frequency, drag-pan, rubber-band/lasso selection with
+/// a floating action HUD, playhead sync, and anomaly markers.
+/// </summary>
+public sealed class SpectralCanvas : Control
+{
+    public sealed class SelectionInfo
+    {
+        public double StartSec, EndSec;      // time bounds
+        public double FreqLowHz, FreqHighHz; // freq bounds
+        public List<PointF> Lasso = new();   // display-space polygon
+    }
+
+    public enum CanvasAction { Attenuate, NoisePrint, Inspect }
+
+    public event Action<double>? SeekRequested;
+    public event Action<SelectionInfo, CanvasAction>? ActionRequested;
+    public event Action<SelectionInfo>? SelectionChanged;
+
+    private Exhibit? _exhibit;
+    private SpectrogramData? _spec;
+    private SpectrogramData? _specAfter;
+    private bool _showAfter;
+
+    // view state
+    private double _viewStart;          // seconds
+    private double _viewDuration = 10;  // seconds
+    private double _freqLow = 20, _freqHigh = 16000;
+    private double PlayheadSec { get; set; } = -1;
+    private bool _followPlayhead = true;
+
+    private readonly List<(double Sec, string Label, Color Color)> _markers = new();
+
+    // interaction state
+    private bool _panning, _selecting;
+    private Point _panLast, _dragStart;
+    private readonly List<Point> _lasso = new();
+    private PointF _hoverPos;
+    private bool _hasHover;
+    private ContextMenuStrip? _ctxMenu;
+    private Panel? _hud;
+    private SelectionInfo? _currentSelection;
+
+    private static readonly Color BgColor = Color.FromArgb(13, 14, 18);
+    private static readonly Color WaveColor = Color.FromArgb(80, 200, 255);
+    private static readonly Color PlayheadColor = Color.FromArgb(255, 80, 80);
+    private static readonly Color SelColor = Color.FromArgb(120, 255, 220, 90);
+
+    public SpectralCanvas()
+    {
+        DoubleBuffered = true;
+        BackColor = BgColor;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint
+               | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        BuildContextMenu();
+    }
+
+    public Exhibit? Exhibit => _exhibit;
+    public double ViewStart => _viewStart;
+    public double ViewDuration => _viewDuration;
+    public double PlayheadSeconds => PlayheadSec;
+
+    public void SetExhibit(Exhibit? ex, SpectrogramData? spec)
+    {
+        _exhibit = ex;
+        _spec = spec;
+        _markers.Clear();
+        _currentSelection = null;
+        _hud?.Hide();
+        if (ex != null)
+        {
+            // default view: whole file if <= 30 s else first 30 s
+            _viewDuration = Math.Min(ex.DurationSeconds, 30);
+            _viewStart = 0;
+            _freqLow = 20;
+            _freqHigh = Math.Min(ex.SampleRate / 2.0, 16000);
+        }
+        Invalidate();
+    }
+
+    public void SetPlayhead(double sec)
+    {
+        PlayheadSec = sec;
+        if (_followPlayhead && _exhibit != null && sec >= _viewStart
+            && sec < _viewStart + _viewDuration) { /* already visible */ }
+        else if (_followPlayhead && _exhibit != null)
+        {
+            // keep playhead in view: centre it
+            _viewStart = Math.Max(0, sec - _viewDuration / 2);
+        }
+        Invalidate();
+    }
+
+    public void PauseFollow() => _followPlayhead = false;
+    public void ResumeFollow() => _followPlayhead = true;
+
+    public void AddMarker(double sec, string label, Color? color = null)
+    {
+        _markers.Add((sec, label, color ?? Color.OrangeRed));
+        Invalidate();
+    }
+
+    public void ClearMarkers() { _markers.Clear(); Invalidate(); }
+
+    /// <summary>Installs the post-processing spectrogram and selects which
+    /// layer is drawn (A/B comparison).</summary>
+    public void SetAfterSpectrogram(SpectrogramData? spec, bool showAfter = true)
+    {
+        _specAfter = spec;
+        _showAfter = showAfter && spec != null;
+        Invalidate();
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(
+        System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool ShowingAfter
+    {
+        get => _showAfter && _specAfter != null;
+        set { _showAfter = value; Invalidate(); }
+    }
+
+    public bool HasAfter => _specAfter != null;
+
+    public void ZoomFull()
+    {
+        if (_exhibit == null) return;
+        _viewStart = 0;
+        _viewDuration = _exhibit.DurationSeconds;
+        Invalidate();
+    }
+
+    // ---------- coordinate mapping ----------
+    private Rectangle PlotRect()
+    {
+        // leave 46 px left for freq axis, 22 px bottom for time ruler
+        return new Rectangle(46, 4, Math.Max(10, Width - 50), Math.Max(10, Height - 30));
+    }
+
+    private double XToSec(int x)
+    {
+        var r = PlotRect();
+        double u = Math.Clamp((x - r.Left) / (double)r.Width, 0, 1);
+        return _viewStart + u * _viewDuration;
+    }
+
+    private int SecToX(double sec)
+    {
+        var r = PlotRect();
+        double u = (_viewDuration <= 0) ? 0 : (sec - _viewStart) / _viewDuration;
+        return r.Left + (int)(u * r.Width);
+    }
+
+    private double YToFreq(int y)
+    {
+        var r = PlotRect();
+        // linear freq axis, top = freqHigh
+        double u = Math.Clamp((y - r.Top) / (double)r.Height, 0, 1);
+        return _freqHigh - u * (_freqHigh - _freqLow);
+    }
+
+    private int FreqToY(double hz)
+    {
+        var r = PlotRect();
+        double u = (_freqHigh <= _freqLow) ? 0 : (_freqHigh - hz) / (_freqHigh - _freqLow);
+        return r.Top + (int)(u * r.Height);
+    }
+
+    // ---------- painting ----------
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(BgColor);
+        var r = PlotRect();
+        if (_exhibit == null || r.Width < 8 || r.Height < 8)
+        {
+            TextRenderer.DrawText(g, "Load an exhibit to begin", Font,
+                r, Color.Gray, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            return;
+        }
+
+        // spectrogram layer (A/B: after-processing view when toggled)
+        var activeSpec = (_showAfter && _specAfter != null) ? _specAfter : _spec;
+        if (activeSpec != null)
+        {
+            var bmp = activeSpec.GetBitmap();
+            // source rect in bitmap pixels
+            int colL = activeSpec.SecondsToColumn(_viewStart);
+            int colR = Math.Min(bmp.Width - 1, activeSpec.SecondsToColumn(_viewStart + _viewDuration));
+            int rowTop = activeSpec.FrequencyToRow(_freqHigh);
+            int rowBot = activeSpec.FrequencyToRow(_freqLow);
+            if (colR <= colL) colR = colL + 1;
+            if (rowBot <= rowTop) rowBot = rowTop + 1;
+            var src = new Rectangle(colL, rowTop, colR - colL, rowBot - rowTop);
+            g.InterpolationMode = InterpolationMode.Bilinear;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.DrawImage(bmp, r, src, GraphicsUnit.Pixel);
+        }
+        else
+        {
+            using var br = new SolidBrush(Color.FromArgb(30, 30, 40));
+            g.FillRectangle(br, r);
+        }
+
+        // waveform overlay strip (bottom 18% of plot)
+        DrawWaveform(g, r);
+
+        // selection
+        if (_currentSelection != null && _lasso.Count > 2)
+        {
+            var pts = _lasso.ToArray();
+            using var path = new GraphicsPath();
+            path.AddLines(pts);
+            path.CloseFigure();
+            using var fill = new SolidBrush(Color.FromArgb(36, SelColor));
+            g.FillPath(fill, path);
+            using var pen = new Pen(SelColor, 1.4f) { DashStyle = DashStyle.Dash };
+            g.DrawPath(pen, path);
+        }
+
+        // anomaly markers (top edge flags)
+        foreach (var (sec, label, color) in _markers)
+        {
+            if (sec < _viewStart || sec > _viewStart + _viewDuration) continue;
+            int x = SecToX(sec);
+            using var pen = new Pen(color, 2f);
+            g.DrawLine(pen, x, r.Top, x, r.Top + 14);
+            TextRenderer.DrawText(g, label, Font, new Point(x + 3, r.Top + 1), color);
+        }
+
+        // playhead
+        if (PlayheadSec >= _viewStart && PlayheadSec <= _viewStart + _viewDuration)
+        {
+            int x = SecToX(PlayheadSec);
+            using var pen = new Pen(PlayheadColor, 1.6f);
+            g.DrawLine(pen, x, r.Top, x, r.Bottom);
+            using var phb = new SolidBrush(PlayheadColor);
+            g.FillRectangle(phb, x - 3, r.Top, 7, 10);
+        }
+
+        // axes + ruler
+        DrawAxes(g, r);
+
+        // hover tooltip (freq/dB under cursor)
+        if (_hasHover && _exhibit != null
+            && _hoverPos.X >= r.Left && _hoverPos.X < r.Right
+            && _hoverPos.Y >= r.Top && _hoverPos.Y < r.Bottom)
+        {
+            double hz = YToFreq((int)_hoverPos.Y);
+            double sec = XToSec((int)_hoverPos.X);
+            string txt = $"{sec:F2}s  {hz:F0} Hz";
+            if (_spec != null)
+            {
+                int col = _spec.SecondsToColumn(sec);
+                int bin = _spec.FrequencyToRow(hz);
+                txt += $"  {_spec.DbAt(col, bin):F1} dB";
+            }
+            var size = TextRenderer.MeasureText(txt, Font);
+            var tipRect = new Rectangle((int)_hoverPos.X + 12, (int)_hoverPos.Y + 12,
+                size.Width + 8, size.Height + 4);
+            using var tb = new SolidBrush(Color.FromArgb(220, 10, 12, 16));
+            using var tp = new Pen(Color.FromArgb(80, 120, 140));
+            g.FillRectangle(tb, tipRect);
+            g.DrawRectangle(tp, tipRect);
+            TextRenderer.DrawText(g, txt, Font, tipRect, Color.Gainsboro,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        }
+    }
+
+    private void DrawWaveform(Graphics g, Rectangle r)
+    {
+        if (_exhibit == null || _exhibit.Samples.Length == 0) return;
+        int waveH = Math.Max(18, (int)(r.Height * 0.18));
+        var wr = new Rectangle(r.Left, r.Bottom - waveH, r.Width, waveH);
+        using var dim = new SolidBrush(Color.FromArgb(120, 8, 10, 14));
+        g.FillRectangle(dim, wr);
+
+        int midY = wr.Top + waveH / 2;
+        using var pen = new Pen(WaveColor, 1f);
+        pen.StartCap = LineCap.Round;
+        int amp = waveH / 2 - 2;
+        int ch = _exhibit.Channels;
+        for (int x = 0; x < wr.Width; x++)
+        {
+            double sec = XToSec(wr.Left + x);
+            long f0 = (long)(sec * _exhibit.SampleRate);
+            long f1 = (long)((_viewStart + (x + 1.0) / wr.Width * _viewDuration) * _exhibit.SampleRate);
+            f0 = Math.Clamp(f0, 0, _exhibit.TotalFrames - 1);
+            f1 = Math.Clamp(Math.Max(f1, f0 + 1), 0, _exhibit.TotalFrames);
+            float min = 1, max = -1;
+            int step = Math.Max(1, (int)((f1 - f0) / 64));
+            for (long f = f0; f < f1; f += step)
+            {
+                // peak across channels
+                for (int c = 0; c < ch; c++)
+                {
+                    float v = _exhibit.Samples[f * ch + c];
+                    if (v < min) min = v;
+                    if (v > max) max = v;
+                }
+            }
+            if (min > max) { min = max = 0; }
+            int y0 = midY - (int)(max * amp);
+            int y1 = midY - (int)(min * amp);
+            g.DrawLine(pen, wr.Left + x, y0, wr.Left + x, Math.Max(y1, y0 + 1));
+        }
+        using var edge = new Pen(Color.FromArgb(60, WaveColor));
+        g.DrawRectangle(edge, wr);
+    }
+
+    private void DrawAxes(Graphics g, Rectangle r)
+    {
+        using var axisPen = new Pen(Color.FromArgb(70, 90, 110));
+        g.DrawRectangle(axisPen, r);
+
+        // freq ticks (left)
+        var ticks = new List<double>();
+        double span = _freqHigh - _freqLow;
+        double step = span > 12000 ? 4000 : span > 6000 ? 2000 : span > 3000 ? 1000 : 500;
+        for (double f = Math.Ceiling(_freqLow / step) * step; f <= _freqHigh; f += step)
+            ticks.Add(f);
+        foreach (var f in ticks)
+        {
+            int y = FreqToY(f);
+            g.DrawLine(axisPen, r.Left - 4, y, r.Left, y);
+            string lbl = f >= 1000 ? $"{f / 1000:F0}k" : $"{f:F0}";
+            TextRenderer.DrawText(g, lbl, Font, new Point(2, y - 7), Color.Gray);
+        }
+
+        // time ticks (bottom)
+        double tStep = NiceStep(_viewDuration / 8);
+        double t0 = Math.Ceiling(_viewStart / tStep) * tStep;
+        for (double t = t0; t <= _viewStart + _viewDuration; t += tStep)
+        {
+            int x = SecToX(t);
+            g.DrawLine(axisPen, x, r.Bottom, x, r.Bottom + 4);
+            double rel = t - _viewStart;
+            string lbl = _viewDuration < 2 ? $"{rel * 1000:F0}ms"
+                : _viewDuration < 120 ? $"{rel:F1}s" : $"{(int)rel / 60}:{(int)rel % 60:D2}";
+            var sz = TextRenderer.MeasureText(lbl, Font);
+            TextRenderer.DrawText(g, lbl, Font,
+                new Point(x - sz.Width / 2, r.Bottom + 6), Color.Gray);
+        }
+    }
+
+    private static double NiceStep(double raw)
+    {
+        double[] steps = { 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300 };
+        foreach (var s in steps) if (s >= raw) return s;
+        return 600;
+    }
+
+    // ---------- interaction ----------
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if (_exhibit == null) return;
+        double factor = e.Delta > 0 ? 0.75 : 1.33;
+        if (Control.ModifierKeys.HasFlag(Keys.Shift))
+        {
+            // freq zoom about cursor Y
+            double hz = YToFreq(e.Y);
+            double lo = _freqLow + (_freqHigh - _freqLow) * 0; // recompute below
+            double span = (_freqHigh - _freqLow) * factor;
+            double u = (_freqHigh - hz) / (_freqHigh - _freqLow);
+            _freqHigh = hz + u * span;
+            _freqLow = hz - (1 - u) * span;
+            _freqLow = Math.Max(10, _freqLow);
+            _freqHigh = Math.Min(_exhibit.SampleRate / 2.0, _freqHigh);
+            if (_freqHigh - _freqLow < 50) { _freqHigh = _freqLow + 50; }
+        }
+        else
+        {
+            // time zoom about cursor X
+            double sec = XToSec(e.X);
+            double span = _viewDuration * factor;
+            double u = (sec - _viewStart) / _viewDuration;
+            _viewDuration = Math.Clamp(span, 0.005, _exhibit.DurationSeconds);
+            _viewStart = sec - u * _viewDuration;
+            _viewStart = Math.Clamp(_viewStart, 0, Math.Max(0, _exhibit.DurationSeconds - _viewDuration));
+            _followPlayhead = false;
+        }
+        Invalidate();
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (_exhibit == null) return;
+        _dragStart = e.Location;
+        if (e.Button == MouseButtons.Middle)
+        {
+            _panning = true;
+            _panLast = e.Location;
+            Cursor = Cursors.SizeAll;
+        }
+        else if (e.Button == MouseButtons.Left)
+        {
+            _selecting = true;
+            _lasso.Clear();
+            _lasso.Add(e.Location);
+            _hud?.Hide();
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        _hoverPos = e.Location;
+        _hasHover = PlotRect().Contains(e.Location);
+        if (_panning)
+        {
+            int dx = e.X - _panLast.X;
+            _viewStart -= dx * _viewDuration / PlotRect().Width;
+            _viewStart = Math.Clamp(_viewStart, 0,
+                Math.Max(0, _exhibit!.DurationSeconds - _viewDuration));
+            _panLast = e.Location;
+            _followPlayhead = false;
+            Invalidate();
+        }
+        else if (_selecting)
+        {
+            if (_lasso.Count == 0 ||
+                Math.Abs(e.X - _lasso[^1].X) + Math.Abs(e.Y - _lasso[^1].Y) > 2)
+                _lasso.Add(e.Location);
+            Invalidate();
+        }
+        else Invalidate(); // hover tooltip refresh
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (_panning) { _panning = false; Cursor = Cursors.Default; }
+        if (_selecting)
+        {
+            _selecting = false;
+            FinishSelection();
+        }
+    }
+
+    private void FinishSelection()
+    {
+        if (_lasso.Count < 3 || _exhibit == null) { Invalidate(); return; }
+        // bounding box in time/freq
+        float minX = float.MaxValue, maxX = float.MinValue;
+        float minY = float.MaxValue, maxY = float.MinValue;
+        foreach (var p in _lasso)
+        {
+            minX = Math.Min(minX, p.X); maxX = Math.Max(maxX, p.X);
+            minY = Math.Min(minY, p.Y); maxY = Math.Max(maxY, p.Y);
+        }
+        var info = new SelectionInfo
+        {
+            StartSec = XToSec((int)minX),
+            EndSec = XToSec((int)maxX),
+            FreqLowHz = Math.Min(YToFreq((int)maxY), YToFreq((int)minY)),
+            FreqHighHz = Math.Max(YToFreq((int)maxY), YToFreq((int)minY)),
+            Lasso = _lasso.Select(p => new PointF(p.X, p.Y)).ToList(),
+        };
+        if (info.EndSec - info.StartSec < 0.001) { Invalidate(); return; }
+        _currentSelection = info;
+        SelectionChanged?.Invoke(info);
+        ShowHud(info);
+        Invalidate();
+    }
+
+    private void ShowHud(SelectionInfo info)
+    {
+        if (_hud == null)
+        {
+            _hud = new Panel { BackColor = Color.FromArgb(24, 26, 32), Padding = new Padding(4), AutoSize = true };
+            var flow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight };
+            foreach (var (label, action) in new (string, CanvasAction)[]
+            {
+                ("Attenuate", CanvasAction.Attenuate),
+                ("Noise Print", CanvasAction.NoisePrint),
+                ("Inspect", CanvasAction.Inspect),
+            })
+            {
+                var b = new Button { Text = label, AutoSize = true, Margin = new Padding(2), FlatStyle = FlatStyle.Flat, ForeColor = Color.Gainsboro };
+                var a = action;
+                b.Click += (_, _) => { ActionRequested?.Invoke(info, a); _hud?.Hide(); };
+                flow.Controls.Add(b);
+            }
+            _hud.Controls.Add(flow);
+            Controls.Add(_hud);
+        }
+        // position near selection centre
+        int cx = SecToX((info.StartSec + info.EndSec) / 2);
+        int cy = FreqToY((info.FreqLowHz + info.FreqHighHz) / 2);
+        _hud.Location = new Point(Math.Clamp(cx - _hud.Width / 2, 4, Math.Max(4, Width - _hud.Width - 4)),
+            Math.Clamp(cy + 10, 4, Math.Max(4, Height - _hud.Height - 4)));
+        _hud.Visible = true;
+        _hud.BringToFront();
+    }
+
+    private void BuildContextMenu()
+    {
+        _ctxMenu = new ContextMenuStrip();
+        _ctxMenu.Items.Add("Playhead here", null, (_, _) =>
+        {
+            if (_hasHover) SeekRequested?.Invoke(XToSec((int)_hoverPos.X));
+        });
+        _ctxMenu.Items.Add("Zoom to selection", null, (_, _) =>
+        {
+            if (_currentSelection == null) return;
+            _viewStart = Math.Max(0, _currentSelection.StartSec - 0.05);
+            _viewDuration = Math.Min(_exhibit!.DurationSeconds,
+                _currentSelection.EndSec - _currentSelection.StartSec + 0.1);
+            Invalidate();
+        });
+        _ctxMenu.Items.Add("Zoom full", null, (_, _) => ZoomFull());
+        MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right && _hasHover) _ctxMenu?.Show(this, e.Location);
+        };
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { _ctxMenu?.Dispose(); _hud?.Dispose(); }
+        base.Dispose(disposing);
+    }
+}

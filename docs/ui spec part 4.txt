@@ -1,0 +1,21 @@
+
+1. Multi-Touch Spectral Surgery (Center Canvas)
+Touch screens allow two-handed manipulation that is impossible with a single mouse cursor:
+Two-Finger Pinch &amp; Spread: Independently zooms time (horizontal pinch) and frequency (vertical spread) simultaneously with 120Hz glass-like fluidity.
+Three-Finger Scrub (Tape-Rocking): Dragging three fingers left or right turns the entire spectrogram into a physical reel-to-reel tape platter, scrubbing the audio smoothly with inertial momentum.
+Apple Pencil / Active Stylus Spectral Painting: Using a pressure-sensitive stylus (4,096 levels), the analyst draws directly over unwanted noise on the spectrogram. Lighter stylus pressure applies gentle attenuation (-6 dB), while firmer pressure applies deeper surgical removal (-40 dB), updating the DSP curve in real time.
+Palm Rejection Lock: Automatically ignores resting wrists or palms on the glass while tracking stylus tips and intentional multi-finger gestures.
+
+2. Tactile Mixing &amp; Node Patching (Bottom &amp; Right Docks)
+Multi-Fader Touch Riding: Analysts can place four fingers on four separate virtual 100mm faders (Raw, Speech Stem, Background, Residual Noise) and ride their relative balances simultaneously in real time while listening.
+Physical Cable Patching (Node Graph): Touching an output port on one node and dragging a finger across the glass pulls a glowing virtual patch cable straight into another node's input port. Tapping a cable with two fingers snips/disconnects it.
+Two-Finger XY Spatializer: On the Binaural Spatializer Pad, the analyst can grab Speaker A with their left index finger and Speaker B with their right index finger, physically spreading them apart in the stereo field at the same time.
+
+3. Dedicated "Touch Mode" Ergonomic Adaptations
+Because fingertips are wider than a 1-pixel mouse pointer, toggling TOUCH CONSOLE MODE in the top header dynamically reshapes the UI:
+Expanded Hit-Boxes: All rotary knobs, bypass switches, and pull-down menus expand by 25% in padding to prevent accidental adjacent taps.
+Pop-Up Precision Vernier Wheel: Touching and holding any rotary knob spawns a large, translucent circular dial (180px diameter) around the user's finger. Sliding the finger further away from the center of the dial increases rotational precision down to 0.01 dB increments.
+Forensic Lock-Out Switch: A physical-style two-finger slide toggle (SLIDE TO UNLOCK CONTROLS) prevents accidental bumps on the touchscreen from altering filter settings during critical playback or courtroom demonstrations.
+
+4. Companion Tablet Mode (Courtroom &amp; Field Remote)
+Wireless Witness/Judge Tablet Sync: A stripped-down, read-only touch interface pushes to a tablet in the courtroom. The judge or jury members can tap individual words on the synced transcript or tap a large RAW / ENHANCED button with their thumb to inspect the evidence themselves during deliberation.

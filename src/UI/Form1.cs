@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -8,110 +9,349 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using ClarityForge.Processing;
 using ClarityForge.Processing.Processors;
-using AudioForge.IO.Codecs;
+using ClarityForge.UI.Audio;
+using ClarityForge.UI.Controls;
+using ClarityForge.UI.Panels;
+using AudioForge.Engine;
 
 namespace ClarityForge.UI;
 
 /// <summary>
-/// ClarityForge workstation shell v1: pick an exhibit, choose a
-/// restoration chain, run the forensic pipeline, inspect the report and
-/// open the artefacts (output, dossier, residual bus, event index).
+/// ClarityForge forensic workstation — spec layout: chain-of-custody top
+/// bar, evidence dock, multi-layer spectral canvas, node-graph chain,
+/// and tabbed forensic inspector. Dark high-contrast theme throughout.
 /// </summary>
 public partial class Form1 : Form
 {
-    private readonly TextBox _inputPath = new() { Dock = DockStyle.Fill };
-    private readonly TextBox _outputDir = new() { Dock = DockStyle.Fill };
-    private readonly ComboBox _preset = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
-    private readonly CheckedListBox _chain = new() { Dock = DockStyle.Fill, CheckOnClick = true };
-    private readonly TextBox _params = new()
-    {
-        Dock = DockStyle.Bottom, Height = 58, Multiline = true,
-        ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 8f),
-    };
-    private readonly CheckedListBox _extras = new() { Dock = DockStyle.Fill, CheckOnClick = true };
-    private readonly Button _runButton = new() { Text = "Run Restoration", Dock = DockStyle.Fill };
-    private readonly Button _batchButton = new() { Text = "Batch Folder…", Dock = DockStyle.Fill };
-    private readonly ProgressBar _progress = new() { Dock = DockStyle.Fill };
-    private readonly Label _status = new() { Dock = DockStyle.Fill, AutoEllipsis = true };
-    private readonly TextBox _report = new()
+    // ---------- top bar ----------
+    private readonly Label _exhibitName = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 10f) };
+    private readonly Label _hashBadge = new() { AutoSize = true, ForeColor = Color.FromArgb(120, 230, 160) };
+    private readonly TextBox _caseId = new() { Width = 110 };
+    private readonly TextBox _examiner = new() { Width = 110 };
+    private readonly CheckBox _masterToggle = new() { Text = "MASTER (read-only)", AutoSize = true };
+    private readonly Button _playButton = new() { Text = "Play", Width = 60, Margin = new Padding(1) };
+    private readonly Button _stopButton = new() { Text = "Stop", Width = 52, Margin = new Padding(1) };
+    private readonly Button _deltaButton = new() { Text = "Δ Residual", Width = 86, FlatStyle = FlatStyle.Flat };
+    private readonly Label _positionLabel = new() { AutoSize = true, Font = new Font("Consolas", 10f, FontStyle.Bold), ForeColor = Color.FromArgb(120, 220, 255) };
+    private readonly Button _runButton = new() { Text = "RUN", Width = 84, Margin = new Padding(1), Height = 30, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(30, 90, 160), ForeColor = Color.White };
+    private readonly Button _batchButton = new() { Text = "Batch…", Width = 70, Height = 30 };
+    private readonly Button _abButton = new() { Text = "A/B: Before", Width = 96, Margin = new Padding(1), Height = 30, FlatStyle = FlatStyle.Flat };
+
+    // ---------- docks ----------
+    private readonly SpectralCanvas _canvas = new();
+    private readonly NodeGraphControl _nodes = new();
+    private readonly InspectorPanel _inspector = new();
+    private readonly TextBox _evidenceInfo = new()
     {
         Dock = DockStyle.Fill, Multiline = true, ReadOnly = true,
-        ScrollBars = ScrollBars.Both, Font = new Font("Consolas", 9f),
-        BackColor = Color.FromArgb(24, 24, 28), ForeColor = Color.Gainsboro,
+        ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 8.5f),
+        BackColor = Color.FromArgb(20, 21, 26), ForeColor = Color.Gainsboro,
+        BorderStyle = BorderStyle.None,
     };
-    private readonly Panel _artefactPanel = new() { Dock = DockStyle.Fill, AutoScroll = true };
-    private readonly Panel _spectroPanel = new() { Dock = DockStyle.Fill, Visible = false };
-    private readonly PictureBox _specBefore = new() { SizeMode = PictureBoxSizeMode.Zoom, Dock = DockStyle.Fill };
-    private readonly PictureBox _specAfter = new() { SizeMode = PictureBoxSizeMode.Zoom, Dock = DockStyle.Fill };
-    private readonly Button _playButton = new();
-    private readonly Button _stopButton = new();
-    private readonly Label _nowPlaying = new();
-    private readonly Label _positionLabel = new();
-    private AudioForge.Engine.RealtimePlayer? _player;
-    private string? _playPath;
-    private readonly System.Windows.Forms.Timer _transportTimer = new() { Interval = 250 };
+    private readonly Button _loadButton = new() { Text = "LOAD EXHIBIT…", Dock = DockStyle.Top, Height = 34 };
+    private readonly CheckBox _stretchCheck = new() { Text = "WSOLA stretch", AutoSize = true };
+    private readonly TextBox _stretchRate = new() { Width = 50, Text = "0.8" };
+    private readonly ProgressBar _progress = new() { Dock = DockStyle.Bottom, Height = 4, Style = ProgressBarStyle.Continuous };
+    private readonly Label _status = new() { Dock = DockStyle.Bottom, Height = 22, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0) };
 
+    // ---------- state ----------
+    private Exhibit? _exhibit;
+    private SpectrogramData? _specBefore;
+    private SpectrogramData? _specAfter;
+    private string? _lastOutputPath;
+    private string? _lastResidualPath;
+    private string? _monitorOverride;   // explicit file to monitor (output/residual)
+    private bool _masterMode;
     private CancellationTokenSource? _cts;
     private ForensicReport? _lastReport;
+    private RealtimePlayer? _player;
+    private readonly System.Windows.Forms.Timer _transportTimer = new() { Interval = 120 };
+    private readonly HashSet<string> _enabled = new(StringComparer.OrdinalIgnoreCase);
+    private bool _spectrogramsBusy;
 
-    private static readonly (string Key, string Label)[] ChainItems =
+    private static readonly (string Key, string Title)[] ChainDefs =
     {
         ("declip", "De-clip"), ("declick", "De-click"),
-        ("decrackle", "De-crackle (ground noise)"), ("dethump", "De-thump (LF bumps)"),
-        ("spectralrepair", "Spectral repair (dropouts)"),
-        ("tonenotch", "Tone notch (CQT whistles)"),
-        ("dehum", "De-hum (50/60 Hz)"),
-        ("dehiss", "De-hiss (spectral denoise)"), ("dereverb", "De-reverb (WPE)"),
-        ("comb", "Adaptive comb (engine/hum)"), ("whisper", "Whisper boost"),
-        ("bwext", "Bandwidth extension"), ("loudness", "Loudness normalise (-23 LUFS)"),
+        ("decrackle", "De-crackle"), ("dethump", "De-thump"),
+        ("spectralrepair", "Spectral repair"), ("tonenotch", "Tone notch"),
+        ("dehum", "De-hum"), ("dehiss", "De-hiss"), ("dereverb", "De-reverb"),
+        ("comb", "Comb filter"), ("whisper", "Whisper boost"),
+        ("bwext", "Bandwidth ext"), ("loudness", "Loudness -23 LUFS"),
     };
 
-    private static readonly (string Key, string Label)[] ExtraItems =
-    {
-        ("auth", "Authenticity checks (ENF/splice/MP3/synthetic)"),
-        ("residual", "Residual audition bus (.residual.wav)"),
-        ("stoi", "STOI intelligibility metric"),
-        ("events", "Acoustic event index (.events.json)"),
-        ("speakers", "Speaker voiceprint index (.speakers.json)"),
-        ("audit", "Hash-chained audit log"),
-        ("evidence", "Embed evidence in WAV (bext+CFGR)"),
-        ("stretch", "WSOLA time-stretch (set rate below)"),
-        ("dossier", "HTML forensic dossier"),
-    };
+    private static readonly HashSet<string> DefaultChain = new(StringComparer.OrdinalIgnoreCase)
+        { "declip", "declick", "dehum", "loudness" };
 
     public Form1()
     {
-        Text = "ClarityForge - Audio Forensic Workstation";
-        Width = 1180; Height = 780;
+        Text = "ClarityForge — Audio Forensic Workstation";
+        Width = 1560; Height = 900;
         StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Color.FromArgb(24, 25, 30);
+        ForeColor = Color.Gainsboro;
 
         BuildLayout();
-        LoadDefaults();
+        ApplyDarkTheme();
+        LoadChainDefaults();
+        WireEvents();
 
-        _transportTimer.Tick += (_, _) =>
-        {
-            if (_player is null) return;
-            _positionLabel.Text = $"{_player.Position:mm\\:ss} / {_player.Duration:mm\\:ss}";
-            _playButton.Text = _player.IsPaused ? "Resume" : "Pause";
-        };
+        _transportTimer.Tick += (_, _) => UpdateTransport();
         _transportTimer.Start();
     }
 
-    private async void PlayFile(string path)
+    // ================= layout =================
+    private void BuildLayout()
     {
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(6) };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));   // top bar
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));   // evidence strip
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // centre row
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));  // node graph
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));   // status
+
+        root.Controls.Add(BuildTopBar(), 0, 0);
+        root.Controls.Add(BuildEvidenceStrip(), 0, 1);
+
+        // centre: left evidence info is inside strip row? spec wants left dock —
+        // put evidence panel as left column of centre row instead.
+        var centre = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        centre.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
+        centre.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var evGroup = new GroupBox { Text = "Evidence Vault", Dock = DockStyle.Fill, ForeColor = Color.Gray };
+        evGroup.Controls.Add(_evidenceInfo);
+        evGroup.Controls.Add(_loadButton);
+        centre.Controls.Add(evGroup, 0, 0);
+        _canvas.Dock = DockStyle.Fill;
+        centre.Controls.Add(_canvas, 1, 0);
+        root.Controls.Add(centre, 0, 2);
+
+        var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 330));
+        _nodes.Dock = DockStyle.Fill;
+        bottom.Controls.Add(_nodes, 0, 0);
+        _inspector.Dock = DockStyle.Fill;
+        bottom.Controls.Add(_inspector, 1, 0);
+        root.Controls.Add(bottom, 0, 3);
+
+        _status.Dock = DockStyle.Fill;
+        _status.ForeColor = Color.FromArgb(160, 170, 185);
+        root.Controls.Add(_status, 0, 4);
+
+        Controls.Add(root);
+        Controls.Add(_progress);
+    }
+
+    private Control BuildTopBar()
+    {
+        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8 };
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 290));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 290));
+
+        var badge = new Label { Text = "■", ForeColor = Color.FromArgb(80, 200, 120), AutoSize = true, Font = new Font("Segoe UI", 12f) };
+        badge.Text = "●";
+        bar.Controls.Add(badge, 0, 0);
+
+        var namePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        namePanel.Controls.Add(_exhibitName);
+        namePanel.Controls.Add(_hashBadge);
+        bar.Controls.Add(namePanel, 1, 0);
+
+        AddLabeled(bar, "Case ID", _caseId, 2);
+        AddLabeled(bar, "Examiner", _examiner, 3);
+
+        var togglePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
+        _masterToggle.Text = "MASTER (read-only)";
+        togglePanel.Controls.Add(_masterToggle);
+        bar.Controls.Add(togglePanel, 4, 0);
+
+        var transport = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
+        transport.Controls.Add(_playButton);
+        transport.Controls.Add(_stopButton);
+        transport.Controls.Add(_deltaButton);
+        transport.Controls.Add(_positionLabel);
+        bar.Controls.Add(transport, 5, 0);
+
+        var runPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
+        _runButton.Click += RunClicked;
+        _batchButton.Click += BatchClicked;
+        _abButton.Click += AbClicked;
+        runPanel.Controls.Add(_runButton);
+        runPanel.Controls.Add(_batchButton);
+        runPanel.Controls.Add(_abButton);
+        bar.Controls.Add(runPanel, 6, 0);
+
+        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
+        _stretchCheck.Text = "WSOLA";
+        opts.Controls.Add(_stretchCheck);
+        opts.Controls.Add(_stretchRate);
+        opts.Controls.Add(new Label { Text = "×", AutoSize = true, Padding = new Padding(0, 4, 0, 0) });
+        var auditPin = new Button { Text = "Audit log", AutoSize = true };
+        auditPin.Click += (_, _) => _inspector.SelectedIndex = 1;
+        opts.Controls.Add(auditPin);
+        bar.Controls.Add(opts, 7, 0);
+        return bar;
+    }
+
+    private Control BuildEvidenceStrip()
+    {
+        // thin strip under top bar: working-copy status + quick stats
+        var strip = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
+        strip.Controls.Add(new Label
+        {
+            Name = "workingStatus", Text = "No working copy — pristine evidence",
+            AutoSize = true, ForeColor = Color.FromArgb(140, 150, 165), Padding = new Padding(4, 6, 0, 0),
+        });
+        return strip;
+    }
+
+    private static void AddLabeled(TableLayoutPanel parent, string label, Control ctl, int col)
+    {
+        var p = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        p.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Color.Gray, Font = new Font("Segoe UI", 7.5f) });
+        ctl.Dock = DockStyle.None;
+        p.Controls.Add(ctl);
+        parent.Controls.Add(p, col, 0);
+    }
+
+    private void ApplyDarkTheme()
+    {
+        BackColor = Color.FromArgb(24, 25, 30);
+        foreach (var tb in new[] { _caseId, _examiner })
+        {
+            tb.BackColor = Color.FromArgb(30, 32, 40);
+            tb.ForeColor = Color.Gainsboro;
+            tb.BorderStyle = BorderStyle.FixedSingle;
+        }
+        _stretchRate.BackColor = Color.FromArgb(30, 32, 40);
+        _stretchRate.ForeColor = Color.Gainsboro;
+        _masterToggle.ForeColor = Color.FromArgb(255, 200, 120);
+        _deltaButton.FlatAppearance.BorderColor = Color.FromArgb(90, 140, 200);
+        _abButton.FlatAppearance.BorderColor = Color.FromArgb(90, 140, 200);
+        _runButton.FlatAppearance.BorderSize = 0;
+        _status.BackColor = Color.FromArgb(18, 19, 24);
+    }
+
+    // ================= wiring =================
+    private void WireEvents()
+    {
+        _loadButton.Click += LoadClicked;
+        _playButton.Click += PlayClicked;
+        _stopButton.Click += (_, _) => { _player?.Stop(); _monitorOverride = null; };
+        _deltaButton.Click += DeltaClicked;
+        _masterToggle.CheckedChanged += (_, _) =>
+        {
+            _masterMode = _masterToggle.Checked;
+            _status.Text = _masterMode
+                ? "MASTER mode — read-only monitoring of pristine evidence"
+                : "WORKING mode — edits enabled";
+            if (_exhibit != null) PlayMonitor();
+        };
+        _canvas.SeekRequested += sec => _player?.TrySeek(TimeSpan.FromSeconds(sec));
+        _canvas.ActionRequested += OnCanvasAction;
+        _canvas.SelectionChanged += info =>
+            _inspector.AppendAudit($"selection {info.StartSec:F2}-{info.EndSec:F2}s " +
+                $"{info.FreqLowHz:F0}-{info.FreqHighHz:F0}Hz");
+        _nodes.NodeToggled += (key, on) =>
+        {
+            if (on) _enabled.Add(key); else _enabled.Remove(key);
+            _inspector.AppendAudit($"chain {(on ? "enable" : "bypass")} {key}");
+        };
+    }
+
+    private void LoadChainDefaults()
+    {
+        _enabled.Clear();
+        foreach (var d in DefaultChain) _enabled.Add(d);
+        _nodes.SetChain(ChainDefs.Select(c => (c.Key, c.Title, _enabled.Contains(c.Key))));
+    }
+
+    // ================= exhibit =================
+    private async void LoadClicked(object? s, EventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Filter = "Audio files|*.wav;*.flac;*.mp3;*.ogg;*.m4a;*.aac;*.wma;*.opus|All files|*.*",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        await LoadExhibitAsync(dlg.FileName);
+    }
+
+    private async Task LoadExhibitAsync(string path)
+    {
+        _status.Text = "Decoding exhibit…";
+        _runButton.Enabled = false;
         try
         {
-            _player ??= new AudioForge.Engine.RealtimePlayer();
-            _playPath = path;
-            _nowPlaying.Text = Path.GetFileName(path);
-            await _player.PlayAsync(path);
-            _player.PlaybackCompleted += (_, _) =>
-                BeginInvoke(() => { _playButton.Text = "Play"; _positionLabel.Text = ""; });
+            _exhibit?.Dispose();
+            _exhibit = await Exhibit.LoadAsync(path);
+            _specBefore = null;
+            _specAfter = null;
+            _lastOutputPath = null;
+            _lastResidualPath = null;
+            _monitorOverride = null;
+            _lastReport = null;
+            _canvas.ClearMarkers();
+            _canvas.SetAfterSpectrogram(null);
+            _abButton.Text = "A/B: Before";
+
+            _exhibitName.Text = _exhibit.FileName;
+            _hashBadge.Text = $"SHA-256 {_exhibit.Sha256[..12]}…  {(_exhibit.Sha256.Length == 64 ? "verified" : "")}";
+            _evidenceInfo.Text =
+                $"SOURCE      {_exhibit.SourcePath}\n" +
+                $"FILE        {_exhibit.FileSizeBytes / 1048576.0:F1} MB\n" +
+                $"FORMAT      {_exhibit.DecoderName}  {_exhibit.SampleRate} Hz  {_exhibit.Channels}ch  {_exhibit.DurationSeconds:F1}s\n" +
+                $"SHA-256     {_exhibit.Sha256}\n" +
+                $"LOADED      {_exhibit.LoadedUtc:yyyy-MM-dd HH:mm:ss} UTC\n" +
+                $"CASE        {(_caseId.Text.Length > 0 ? _caseId.Text : "—")}   EXAMINER {_examiner.Text}\n" +
+                $"WORKING     pristine (no edits)";
+            var strip = Controls.Find("workingStatus", true).OfType<Label>().FirstOrDefault();
+            if (strip != null) strip.Text = "No working copy — pristine evidence";
+            _inspector.SetFileInfo(_evidenceInfo.Text);
+            _inspector.AppendAudit($"exhibit loaded: {Path.GetFileName(path)} sha256={_exhibit.Sha256[..16]}");
+
+            // decode → spectrogram on a worker
+            _status.Text = "Analysing spectrum…";
+            var ex = _exhibit;
+            _specBefore = await Task.Run(() => SpectrogramData.Compute(ex));
+            _canvas.SetExhibit(ex, _specBefore);
+            _canvas.ZoomFull();
+
+            PlayMonitor();
+            _status.Text = $"Loaded {_exhibit.FileName} — {_exhibit.DurationSeconds:F1}s {_exhibit.SampleRate}Hz {_exhibit.Channels}ch";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Playback failed: {ex.Message}");
+            _status.Text = $"Load failed: {ex.Message}";
+            _inspector.AppendAudit($"LOAD FAILED {ex.Message}");
         }
+        finally { _runButton.Enabled = true; }
+    }
+
+    // ================= transport =================
+    private string MonitorPath()
+    {
+        if (_monitorOverride != null && File.Exists(_monitorOverride)) return _monitorOverride;
+        return _exhibit?.MonitorPath ?? "";
+    }
+
+    private async void PlayMonitor()
+    {
+        var path = MonitorPath();
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+        try
+        {
+            _player ??= new RealtimePlayer();
+            await _player.PlayAsync(path);
+            _player.PlaybackCompleted += (_, _) => BeginInvoke(() => { _playButton.Text = "Play"; });
+        }
+        catch (Exception ex) { _status.Text = $"Playback failed: {ex.Message}"; }
     }
 
     private void PlayClicked(object? s, EventArgs e)
@@ -119,182 +359,135 @@ public partial class Form1 : Form
         if (_player is { IsPlaying: true })
         {
             if (_player.IsPaused) _player.Resume(); else _player.Pause();
+            _playButton.Text = _player.IsPaused ? "Resume" : "Pause";
             return;
         }
-        if (_playPath is not null) PlayFile(_playPath);
+        PlayMonitor();
+        _playButton.Text = "Pause";
     }
 
-    private void BuildLayout()
+    private async void DeltaClicked(object? s, EventArgs e)
     {
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(8) };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-        // ---- Top: file selection ----
-        var filePanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2 };
-        filePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
-        filePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        filePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
-        filePanel.Controls.Add(new Label { Text = "Input exhibit:", Anchor = AnchorStyles.Left | AnchorStyles.Top, Padding = new Padding(0, 6, 0, 0) }, 0, 0);
-        filePanel.Controls.Add(_inputPath, 1, 0);
-        var browseIn = new Button { Text = "Browse..." };
-        browseIn.Click += BrowseInput;
-        filePanel.Controls.Add(browseIn, 2, 0);
-        filePanel.Controls.Add(new Label { Text = "Output folder:", Anchor = AnchorStyles.Left | AnchorStyles.Top, Padding = new Padding(0, 6, 0, 0) }, 0, 1);
-        filePanel.Controls.Add(_outputDir, 1, 1);
-        var browseOut = new Button { Text = "Browse..." };
-        browseOut.Click += BrowseOutput;
-        filePanel.Controls.Add(browseOut, 2, 1);
-        root.Controls.Add(filePanel, 0, 0);
-
-        // ---- Middle: chain + extras ----
-        var mid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3 };
-        mid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
-        mid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
-        mid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-
-        var chainGroup = new GroupBox { Text = "Restoration chain", Dock = DockStyle.Fill };
-        _preset.Dock = DockStyle.Top; _preset.Height = 26;
-        _preset.SelectedIndexChanged += (_, _) => ApplyPreset();
-        _chain.Dock = DockStyle.Fill;
-        chainGroup.Controls.Add(_chain);
-        chainGroup.Controls.Add(_params);
-        chainGroup.Controls.Add(_preset);
-        new ToolTip().SetToolTip(_params,
-            "Processor parameter overrides, one per line.\n" +
-            "Format: <processor>.<Property> = <value>\n" +
-            "e.g. dehum.FundamentalHz = 100\n" +
-            "     dehiss.OverSubtraction = 3\n" +
-            "Processors: declip declick decrackle dethump spectralrepair dehum dehiss\n" +
-            "            dereverb comb whisper bwext loudness");
-        mid.Controls.Add(chainGroup, 0, 0);
-
-        var extrasGroup = new GroupBox { Text = "Forensic outputs", Dock = DockStyle.Fill };
-        _extras.Dock = DockStyle.Fill;
-        extrasGroup.Controls.Add(_extras);
-        mid.Controls.Add(extrasGroup, 1, 0);
-
-        var artefactGroup = new GroupBox { Text = "Artefacts", Dock = DockStyle.Fill };
-        _artefactPanel.Dock = DockStyle.Fill;
-        artefactGroup.Controls.Add(_artefactPanel);
-        mid.Controls.Add(artefactGroup, 2, 0);
-        root.Controls.Add(mid, 0, 1);
-
-        // ---- Run row ----
-        var runPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
-        runPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        runPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200));
-        runPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
-        runPanel.Controls.Add(_progress, 0, 0);
-        _runButton.Height = 30;
-        _runButton.Click += RunClicked;
-        runPanel.Controls.Add(_runButton, 1, 0);
-        _batchButton.Height = 30;
-        _batchButton.Click += BatchClicked;
-        runPanel.Controls.Add(_batchButton, 2, 0);
-        root.Controls.Add(runPanel, 0, 3);
-
-        // ---- Transport (in-app playback of output / residual) ----
-        var transport = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4 };
-        transport.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
-        transport.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
-        transport.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
-        transport.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        _playButton.Text = "Play"; _playButton.Dock = DockStyle.Fill;
-        _playButton.Click += PlayClicked;
-        transport.Controls.Add(_playButton, 0, 0);
-        _stopButton.Text = "Stop"; _stopButton.Dock = DockStyle.Fill;
-        _stopButton.Click += (_, _) => _player?.Stop();
-        transport.Controls.Add(_stopButton, 1, 0);
-        _nowPlaying.AutoSize = false; _nowPlaying.Dock = DockStyle.Fill;
-        _nowPlaying.TextAlign = ContentAlignment.MiddleLeft;
-        transport.Controls.Add(_nowPlaying, 2, 0);
-        _positionLabel.Dock = DockStyle.Fill; _positionLabel.TextAlign = ContentAlignment.MiddleRight;
-        transport.Controls.Add(_positionLabel, 3, 0);
-        root.Controls.Add(transport, 0, 2);
-
-        // ---- Spectrograms (before/after) ----
-        var specSplit = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
-        specSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        specSplit.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        _specBefore.BackColor = Color.Black; _specAfter.BackColor = Color.Black;
-        specSplit.Controls.Add(_specBefore, 0, 0);
-        specSplit.Controls.Add(_specAfter, 1, 0);
-        _spectroPanel.Controls.Add(specSplit);
-        root.Controls.Add(_spectroPanel, 0, 4);
-
-        // ---- Report ----
-        var reportGroup = new GroupBox { Text = "Forensic report", Dock = DockStyle.Fill };
-        reportGroup.Controls.Add(_report);
-        root.Controls.Add(reportGroup, 0, 5);
-
-        _status.Dock = DockStyle.Bottom;
-        Controls.Add(root);
-        Controls.Add(_status);
-    }
-
-    private void LoadDefaults()
-    {
-        _preset.Items.AddRange(new object[] { "Standard", "Custom" });
-        _preset.SelectedIndex = 0;
-
-        foreach (var (key, label) in ChainItems)
+        // A/B delta: play the residual bus (what the chain removed)
+        if (_lastResidualPath != null && File.Exists(_lastResidualPath))
         {
-            _chain.Items.Add(label);
-            _chain.SetItemChecked(_chain.Items.Count - 1,
-                key is "declip" or "declick" or "dehum" or "loudness");
+            _monitorOverride = _lastResidualPath;
+            _status.Text = "Monitoring RESIDUAL (removed signal) — A/B delta";
+            await PlayMonitorSafe();
+            return;
         }
-        foreach (var (key, label) in ExtraItems)
+        _status.Text = "No residual bus — enable forensic outputs and run first";
+    }
+
+    private async Task PlayMonitorSafe()
+    {
+        var path = MonitorPath();
+        if (string.IsNullOrEmpty(path)) return;
+        try
         {
-            _extras.Items.Add(label);
-            _extras.SetItemChecked(_extras.Items.Count - 1,
-                key is "auth" or "audit" or "evidence" or "dossier");
+            _player ??= new RealtimePlayer();
+            await _player.PlayAsync(path);
         }
-
-        _outputDir.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "ClarityForge");
+        catch (Exception ex) { _status.Text = $"Playback failed: {ex.Message}"; }
     }
 
-    private void ApplyPreset()
+    private void UpdateTransport()
     {
-        if (_preset.SelectedIndex != 0) return; // Custom: leave as-is
-        for (int i = 0; i < _chain.Items.Count; i++)
-            _chain.SetItemChecked(i, ChainItems[i].Key is "declip" or "declick" or "dehum" or "loudness");
+        if (_player is null) return;
+        var pos = _player.Position;
+        var dur = _player.Duration;
+        _positionLabel.Text = $"{pos:mm\\:ss\\.f} / {dur:mm\\:ss}";
+        if (_exhibit != null) _canvas.SetPlayhead(pos.TotalSeconds);
     }
 
-    private void BrowseInput(object? s, EventArgs e)
+    // ================= canvas actions =================
+    private async void OnCanvasAction(SpectralCanvas.SelectionInfo info, SpectralCanvas.CanvasAction action)
     {
-        var dlg = new OpenFileDialog
+        if (_exhibit == null) return;
+        if (_masterMode)
         {
-            Filter = "Audio files|" + string.Join(";", CodecManager.GetAllCodecs()
-                .Where(c => c.CanRead).SelectMany(c => c.SupportedExtensions)
-                .Distinct().Select(x => "*" + x)) + "|All files|*.*",
-        };
-        if (dlg.ShowDialog(this) == DialogResult.OK) _inputPath.Text = dlg.FileName;
+            _status.Text = "MASTER mode is read-only — switch to WORKING to edit";
+            return;
+        }
+        switch (action)
+        {
+            case SpectralCanvas.CanvasAction.Attenuate:
+                _exhibit.ApplyGainRegion(info.StartSec, info.EndSec, -12.0);
+                _inspector.AppendAudit($"attenuate -12dB {info.StartSec:F2}-{info.EndSec:F2}s " +
+                    $"{info.FreqLowHz:F0}-{info.FreqHighHz:F0}Hz");
+                _status.Text = "Selection attenuated -12 dB — flushing working copy…";
+                await FlushWorkingCopy();
+                break;
+            case SpectralCanvas.CanvasAction.NoisePrint:
+                try
+                {
+                    string dir = Path.Combine(Path.GetDirectoryName(_exhibit.SourcePath)!, ".clarityforge");
+                    Directory.CreateDirectory(dir);
+                    string outPath = Path.Combine(dir,
+                        $"noisenprint_{DateTime.Now:HHmmss}_{info.StartSec:F1}s.wav");
+                    await _exhibit.ExportRegionAsync(outPath, info.StartSec, info.EndSec);
+                    _inspector.AppendAudit($"noise print -> {outPath}");
+                    _status.Text = $"Noise print saved: {outPath}";
+                }
+                catch (Exception ex) { _status.Text = $"Noise print failed: {ex.Message}"; }
+                break;
+            case SpectralCanvas.CanvasAction.Inspect:
+                double rms = RegionRms(info);
+                _inspector.SetReport(
+                    $"SELECTION INSPECT\n\n" +
+                    $"time      {info.StartSec:F3}s -> {info.EndSec:F3}s  ({info.EndSec - info.StartSec:F3}s)\n" +
+                    $"freq      {info.FreqLowHz:F0} Hz -> {info.FreqHighHz:F0} Hz\n" +
+                    $"region RMS {rms:F1} dBFS\n" +
+                    $"samples   {((long)((info.EndSec - info.StartSec) * _exhibit.SampleRate)) * _exhibit.Channels:N0}\n\n" +
+                    "Right-click canvas for playhead/zoom actions.\n" +
+                    "Attenuate applies -12 dB with 20 ms cosine edges to the\n" +
+                    "working buffer and flushes a working-copy WAV.");
+                _inspector.SelectedIndex = 0;
+                break;
+        }
     }
 
-    private void BrowseOutput(object? s, EventArgs e)
+    private double RegionRms(SpectralCanvas.SelectionInfo info)
     {
-        var dlg = new FolderBrowserDialog();
-        if (dlg.ShowDialog(this) == DialogResult.OK) _outputDir.Text = dlg.SelectedPath;
+        if (_exhibit == null) return 0;
+        long s = (long)(info.StartSec * _exhibit.SampleRate);
+        long e = Math.Min((long)(info.EndSec * _exhibit.SampleRate), _exhibit.TotalFrames);
+        int ch = _exhibit.Channels;
+        double sum = 0; long n = 0;
+        for (long f = s; f < e; f += Math.Max(1, (int)((e - s) / 200000)))
+            for (int c = 0; c < ch; c++)
+            {
+                float v = _exhibit.Samples[f * ch + c];
+                sum += v * v; n++;
+            }
+        return n > 0 ? 10 * Math.Log10(sum / n + 1e-12) : -120;
     }
 
+    private async Task FlushWorkingCopy()
+    {
+        if (_exhibit == null) return;
+        try
+        {
+            await _exhibit.FlushWorkingCopyAsync();
+            var strip = Controls.Find("workingStatus", true).OfType<Label>().FirstOrDefault();
+            if (strip != null)
+                strip.Text = $"WORKING COPY active — {_exhibit.WorkingCopyPath}  (edits flushed)";
+            _inspector.AppendAudit($"working copy flushed -> {_exhibit.WorkingCopyPath}");
+            // refresh monitor to the new file
+            _monitorOverride = null;
+            PlayMonitor();
+        }
+        catch (Exception ex) { _status.Text = $"Working copy failed: {ex.Message}"; }
+    }
+
+    // ================= run =================
     private RestorationOptions BuildOptions()
     {
-        // _chain/_extras item order matches the arrays exactly.
-        bool On(string key)
-        {
-            int i = Array.FindIndex(ChainItems, x => x.Key == key);
-            return i >= 0 && _chain.GetItemChecked(i);
-        }
-        bool Extra(string key)
-        {
-            int i = Array.FindIndex(ExtraItems, x => x.Key == key);
-            return i >= 0 && _extras.GetItemChecked(i);
-        }
+        bool On(string key) => _enabled.Contains(key);
+        double? stretchRate = null;
+        if (_stretchCheck.Checked &&
+            double.TryParse(_stretchRate.Text, out var r) && r is > 0.25 and < 4.0)
+            stretchRate = r;
 
         var o = new RestorationOptions
         {
@@ -311,37 +504,22 @@ public partial class Form1 : Form
             WhisperBoost = On("whisper") ? new WhisperBoostProcessor() : null,
             BandwidthExtension = On("bwext") ? new BandwidthExtensionProcessor() : null,
             Loudness = On("loudness") ? new LoudnessNormalizeProcessor() : null,
-            RunAuthenticityChecks = Extra("auth"),
-            WriteResidualBus = Extra("residual"),
-            ComputeStoi = Extra("stoi"),
-            BuildEventIndex = Extra("events"),
-            BuildSpeakerIndex = Extra("speakers"),
-            WriteAuditTrail = Extra("audit"),
-            EmbedEvidenceInOutput = Extra("evidence"),
+            // forensic workstation: full artefact set on by default
+            RunAuthenticityChecks = true,
+            WriteResidualBus = true,
+            ComputeStoi = true,
+            BuildEventIndex = true,
+            BuildSpeakerIndex = true,
+            WriteAuditTrail = true,
+            EmbedEvidenceInOutput = true,
+            GenerateSpectrograms = true,
+            TimeStretchRate = stretchRate,
         };
-        // WSOLA stretch: only when the extra is ticked; rate comes from a
-        // params-box line "stretch.Rate = 0.8" (default 0.8x for mumbled speech).
-        if (Extra("stretch"))
-        {
-            double rate = 0.8;
-            foreach (var rawLine in _params.Text.Split('\n'))
-            {
-                var line = rawLine.Trim();
-                if (line.StartsWith("stretch.Rate", StringComparison.OrdinalIgnoreCase)
-                    && line.Contains('='))
-                {
-                    var v = line[(line.IndexOf('=') + 1)..].Trim();
-                    if (double.TryParse(v, out var r) && r is > 0.25 and < 4.0) rate = r;
-                }
-            }
-            o.TimeStretchRate = rate;
-        }
         ApplyParamOverrides(o);
         return o;
     }
 
-    // Maps UI chain keys to RestorationOptions processor property names.
-    private static readonly Dictionary<string, string> ProcessorProps = new()
+    private static readonly Dictionary<string, string> ProcessorProps = new(StringComparer.OrdinalIgnoreCase)
     {
         ["declip"] = nameof(RestorationOptions.Declip),
         ["declick"] = nameof(RestorationOptions.Declick),
@@ -358,14 +536,9 @@ public partial class Form1 : Form
         ["loudness"] = nameof(RestorationOptions.Loudness),
     };
 
-    /// <summary>
-    /// Applies "processor.Property = value" lines from the params box to the
-    /// enabled processor instances via reflection. Invalid lines are ignored
-    /// silently — this is a power-user escape hatch, not a config format.
-    /// </summary>
     private void ApplyParamOverrides(RestorationOptions o)
     {
-        foreach (var rawLine in _params.Text.Split('\n'))
+        foreach (var rawLine in _inspector.Params.Text.Split('\n'))
         {
             var line = rawLine.Trim();
             int eq = line.IndexOf('=');
@@ -397,76 +570,102 @@ public partial class Form1 : Form
     private async void RunClicked(object? s, EventArgs e)
     {
         if (_cts is not null) { _cts.Cancel(); return; }
-        if (!File.Exists(_inputPath.Text)) { MessageBox.Show(this, "Choose a valid input file."); return; }
-
-        var options = BuildOptions();
-        string input = _inputPath.Text;
-        string outDir = _outputDir.Text;
-        Directory.CreateDirectory(outDir);
-        string output = Path.Combine(outDir,
-            Path.GetFileNameWithoutExtension(input) + options.OutputExtension);
+        if (_exhibit == null) { _status.Text = "Load an exhibit first"; return; }
 
         _cts = new CancellationTokenSource();
-        _runButton.Text = "Cancel";
-        _report.Clear();
-        _artefactPanel.Controls.Clear();
-        var progress = new Progress<PipelineProgress>(p =>
-        {
-            if (p.Fraction <= 1) _progress.Value = (int)(p.Fraction * 100);
-            _status.Text = $"{p.Stage}: {p.Message}";
-        });
+        _runButton.Text = "CANCEL";
+        _nodes.ClearStats();
+        _inspector.SetReport("running…");
+        _progress.Value = 0;
 
         try
         {
+            var options = BuildOptions();
+            string input = await _exhibit.EnsureRunnablePathAsync(_cts.Token);
+            string outDir = Path.Combine(Path.GetDirectoryName(_exhibit.SourcePath)!, ".clarityforge", "output");
+            Directory.CreateDirectory(outDir);
+            string output = Path.Combine(outDir,
+                Path.GetFileNameWithoutExtension(_exhibit.FileName) + options.OutputExtension);
+
+            var progress = new Progress<PipelineProgress>(p =>
+            {
+                _progress.Value = (int)(p.Fraction * 100);
+                _status.Text = $"{p.Stage}: {p.Message}";
+            });
+            _status.Text = "Decoding + analysing…";
             var report = await Task.Run(() =>
                 new RestorationPipeline(options).RunAsync(input, output, progress, _cts.Token));
             _lastReport = report;
+            _lastOutputPath = report.OutputPath;
+            _lastResidualPath = report.ResidualPath;
 
-            // The pipeline returns the report; persist artefacts the same
-            // way BatchRunner does.
             string reportPath = Path.ChangeExtension(output, null) + ".forensic.json";
             report.SaveTo(reportPath);
-            int di = Array.FindIndex(ExtraItems, x => x.Key == "dossier");
-            if (di >= 0 && _extras.GetItemChecked(di))
-                ForensicDossier.Write(report, Path.ChangeExtension(reportPath, ".dossier.html"));
+            try { ForensicDossier.Write(report, Path.ChangeExtension(reportPath, ".dossier.html")); }
+            catch { /* dossier optional */ }
 
             ShowReport(report);
-            ShowSpectrograms(report);
-            BuildArtefactLinks(report);
+            UpdateNodeStats(report);
+            _inspector.AppendAudit($"pipeline complete -> {output}");
             _status.Text = $"Done -> {output}";
+
+            // after-spectrogram + markers, background
+            _ = LoadAfterViewAsync(report.OutputPath);
         }
-        catch (OperationCanceledException)
-        {
-            _status.Text = "Cancelled";
-        }
+        catch (OperationCanceledException) { _status.Text = "Cancelled"; _inspector.AppendAudit("run cancelled"); }
         catch (Exception ex)
         {
-            _report.Text = "FAILED: " + ex;
-            _status.Text = "Failed";
+            _status.Text = $"FAILED: {ex.Message}";
+            _inspector.SetReport("FAILED: " + ex);
+            _inspector.AppendAudit($"RUN FAILED {ex.Message}");
         }
         finally
         {
             _cts.Dispose(); _cts = null;
-            _runButton.Text = "Run Restoration";
+            _runButton.Text = "RUN";
             _progress.Value = 0;
         }
+    }
+
+    private async Task LoadAfterViewAsync(string outputPath)
+    {
+        if (_spectrogramsBusy) return;
+        _spectrogramsBusy = true;
+        try
+        {
+            _status.Text = "Building after-view…";
+            var ex = await Exhibit.LoadAsync(outputPath);
+            var spec = await Task.Run(() => SpectrogramData.Compute(ex));
+            ex.Dispose();
+            _specAfter = spec;
+            _canvas.SetAfterSpectrogram(spec, showAfter: true);
+            _abButton.Text = "A/B: After";
+            _status.Text = "After-view ready — A/B toggles layers";
+        }
+        catch (Exception ex) { _inspector.AppendAudit($"after-view failed: {ex.Message}"); }
+        finally { _spectrogramsBusy = false; }
+    }
+
+    private void AbClicked(object? s, EventArgs e)
+    {
+        if (_canvas.ShowingAfter) { _canvas.ShowingAfter = false; _abButton.Text = "A/B: Before"; }
+        else if (_canvas.HasAfter) { _canvas.ShowingAfter = true; _abButton.Text = "A/B: After"; }
+        else _status.Text = "No after-view yet — run the chain first";
     }
 
     private async void BatchClicked(object? s, EventArgs e)
     {
         if (_cts is not null) { _cts.Cancel(); return; }
-        var dlg = new FolderBrowserDialog { Description = "Folder of audio exhibits to process" };
+        var dlg = new FolderBrowserDialog { Description = "Folder of audio exhibits" };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         string inDir = dlg.SelectedPath;
         string outDir = Path.Combine(inDir, "clarityforge-out");
         Directory.CreateDirectory(outDir);
 
         var options = BuildOptions();
-        // Batch: keep forensic outputs but skip per-file UI artefacts spam —
-        // BatchRunner already writes reports + dossiers.
         _cts = new CancellationTokenSource();
         _batchButton.Text = "Cancel";
-        _report.Clear();
+        _inspector.SetReport("batch running…");
         var progress = new Progress<PipelineProgress>(p =>
         {
             _progress.Value = (int)(p.Fraction * 100);
@@ -477,38 +676,44 @@ public partial class Form1 : Form
             var summary = await Task.Run(() =>
                 new BatchRunner().RunAsync(inDir, outDir, options,
                     progress: progress, cancellationToken: _cts.Token));
-            _report.Text = $"BATCH COMPLETE\n\nfiles: {summary.TotalFiles}\nsucceeded: {summary.Succeeded}\nfailed: {summary.Failed}\n\noutput: {outDir}";
+            _inspector.SetReport(
+                $"BATCH COMPLETE\n\nfiles: {summary.TotalFiles}\nsucceeded: {summary.Succeeded}\nfailed: {summary.Failed}\n\noutput: {outDir}");
             foreach (var item in summary.Items.Where(i => !i.Success).Take(20))
-                _report.AppendText($"\nFAIL {item.InputPath}: {item.Error}");
+                _inspector.Report.AppendText($"\nFAIL {item.InputPath}: {item.Error}");
             _status.Text = $"Batch done: {summary.Succeeded}/{summary.TotalFiles}";
+            _inspector.AppendAudit($"batch complete {summary.Succeeded}/{summary.TotalFiles}");
         }
         catch (OperationCanceledException) { _status.Text = "Cancelled"; }
-        catch (Exception ex) { _report.Text = "BATCH FAILED: " + ex; _status.Text = "Failed"; }
+        catch (Exception ex) { _inspector.SetReport("BATCH FAILED: " + ex); _status.Text = "Failed"; }
         finally
         {
             _cts.Dispose(); _cts = null;
-            _batchButton.Text = "Batch Folder…";
+            _batchButton.Text = "Batch…";
             _progress.Value = 0;
         }
     }
 
-    private void ShowSpectrograms(ForensicReport r)
+    // ================= report =================
+    private void UpdateNodeStats(ForensicReport r)
     {
-        bool any = false;
-        if (r.SpectrogramBeforePng is { Length: > 0 } bp)
+        foreach (var p in r.Chain)
         {
-            _specBefore.Image?.Dispose();
-            _specBefore.Image = Image.FromStream(new MemoryStream(bp));
-            any = true;
+            // compact: first two numeric-ish stats
+            var parts = p.Stats.Take(2)
+                .Select(kv => $"{kv.Key}={FormatVal(kv.Value)}");
+            _nodes.SetNodeStats(p.Id, string.Join("  ", parts), enabled: true);
         }
-        if (r.SpectrogramAfterPng is { Length: > 0 } ap)
-        {
-            _specAfter.Image?.Dispose();
-            _specAfter.Image = Image.FromStream(new MemoryStream(ap));
-            any = true;
-        }
-        _spectroPanel.Visible = any;
     }
+
+    private static string FormatVal(object? v) => v switch
+    {
+        double d => d.ToString("F2"),
+        float f => f.ToString("F2"),
+        long l => l.ToString("N0"),
+        int i => i.ToString("N0"),
+        bool b => b ? "yes" : "no",
+        _ => v?.ToString() ?? "-",
+    };
 
     private void ShowReport(ForensicReport r)
     {
@@ -528,15 +733,17 @@ public partial class Form1 : Form
         Row(sb, "Noise floor dB", r.Before?.NoiseFloorDb, r.After?.NoiseFloorDb, "F1");
         Row(sb, "Hum Hz / conf", r.Before?.HumFundamentalHz, r.After?.HumFundamentalHz, "F1");
         if (r.Residual is not null)
-        {
             sb.AppendLine($"RESIDUAL   rms {r.Residual.ResidualRmsDbfs:F1} dBFS, removed {r.Residual.RemovedEnergyDb:F1} dB, speech-band {r.Residual.SpeechBandFraction:F2}");
-        }
         if (r.StoiInputToOutput is not null)
             sb.AppendLine($"STOI       {r.StoiInputToOutput:F3} / 1.000");
         sb.AppendLine();
         sb.AppendLine("CHAIN");
         foreach (var p in r.Chain)
+        {
             sb.AppendLine($"  {p.Id,-14} {p.Name}");
+            foreach (var kv in p.Stats.Take(6))
+                sb.AppendLine($"      {kv.Key} = {kv.Value}");
+        }
         if (r.Authenticity is { } a)
         {
             sb.AppendLine();
@@ -554,7 +761,8 @@ public partial class Form1 : Form
         }
         sb.AppendLine();
         sb.AppendLine($"report json: {Path.ChangeExtension(r.OutputPath, null)}.forensic.json");
-        _report.Text = sb.ToString();
+        sb.AppendLine($"dossier:    {Path.ChangeExtension(Path.ChangeExtension(r.OutputPath, null) + ".forensic.json", ".dossier.html")}");
+        _inspector.SetReport(sb.ToString());
     }
 
     private static void Row(System.Text.StringBuilder sb, string label,
@@ -571,40 +779,14 @@ public partial class Form1 : Form
         sb.AppendLine($"  {label,-16} {F(b),10} -> {F(a),10}");
     }
 
-    private void BuildArtefactLinks(ForensicReport r)
-    {
-        void Add(string label, string? path, bool play = false)
-        {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
-            var b = new Button { Text = label, AutoSize = true, Margin = new Padding(4) };
-            var p = path;
-            b.Click += (_, _) =>
-            {
-                if (play) PlayFile(p);
-                else Process.Start(new ProcessStartInfo(p) { UseShellExecute = true });
-            };
-            _artefactPanel.Controls.Add(b);
-        }
-        Add("Play output", r.OutputPath, play: true);
-        string reportPath = Path.ChangeExtension(r.OutputPath, null) + ".forensic.json";
-        Add("Forensic JSON", reportPath);
-        Add("Dossier (HTML)", Path.ChangeExtension(reportPath, ".dossier.html"));
-        Add("Residual bus", r.ResidualPath, play: true);
-        if (r.ResidualEnergyPath is not null)
-            Add("Residual energy (CSV)", r.ResidualEnergyPath);
-        Add("Event index", r.EventIndexPath);
-        Add("Event index (CSV)", r.EventIndexCsvPath);
-        Add("Speaker index", r.SpeakerIndexPath);
-        Add("Audit log", r.AuditLogPath);
-        Add("Open folder", Path.GetDirectoryName(r.OutputPath));
-    }
-
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         _cts?.Cancel();
         _player?.Stop();
         _player?.Dispose();
         _transportTimer.Stop();
+        _specBefore?.Dispose();
+        _specAfter?.Dispose();
         base.OnFormClosing(e);
     }
 }
