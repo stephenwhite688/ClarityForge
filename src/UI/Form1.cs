@@ -36,6 +36,20 @@ public partial class Form1 : Form
     private readonly Button _runButton = new() { Text = "RUN", Width = 84, Margin = new Padding(1), Height = 30, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(30, 90, 160), ForeColor = Color.White };
     private readonly Button _batchButton = new() { Text = "Batch…", Width = 70, Height = 30 };
     private readonly Button _abButton = new() { Text = "A/B: Before", Width = 96, Margin = new Padding(1), Height = 30, FlatStyle = FlatStyle.Flat };
+    private readonly Button _blindButton = new() { Text = "BLIND", Width = 70, Height = 30, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(120, 40, 40), ForeColor = Color.White };
+
+    // ---------- blind mode (bias elimination) ----------
+    private bool _blindMode;
+    private char _blindAfterStream = 'Y';   // randomized STREAM X/Y ↔ before/after map
+    private readonly Panel _blindPanel = new() { Dock = DockStyle.Fill, Visible = false, BackColor = Color.FromArgb(18, 19, 24) };
+    private readonly TextBox _blindNotes = new()
+    {
+        Dock = DockStyle.Fill, Multiline = true,
+        Font = new Font("Segoe UI", 11f), BackColor = Color.FromArgb(24, 25, 30),
+        ForeColor = Color.Gainsboro, BorderStyle = BorderStyle.None,
+    };
+    private TableLayoutPanel? _bottomPanel;
+    private string? _savedCaseId, _savedExaminer, _savedExhibitName, _savedHashBadge, _savedEvidenceInfo;
 
     // ---------- docks ----------
     private readonly SpectralCanvas _canvas = new();
@@ -135,11 +149,24 @@ public partial class Form1 : Form
         bottom.Controls.Add(_nodes, 0, 0);
         _inspector.Dock = DockStyle.Fill;
         bottom.Controls.Add(_inspector, 1, 0);
+        _bottomPanel = bottom;
         root.Controls.Add(bottom, 0, 3);
 
         _status.Dock = DockStyle.Fill;
         _status.ForeColor = Color.FromArgb(160, 170, 185);
         root.Controls.Add(_status, 0, 4);
+
+        KeyPreview = true;
+
+        var blindHead = new Label
+        {
+            Text = "BLIND LOG — type only what you hear. Case data is sealed until UNBLIND.",
+            Dock = DockStyle.Top, Height = 30, ForeColor = Color.FromArgb(255, 200, 120),
+            Font = new Font("Segoe UI", 9f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(8, 0, 0, 0),
+        };
+        _blindPanel.Controls.Add(_blindNotes);
+        _blindPanel.Controls.Add(blindHead);
 
         Controls.Add(root);
         Controls.Add(_progress);
@@ -201,6 +228,8 @@ public partial class Form1 : Form
         var auditPin = new Button { Text = "Audit log", AutoSize = true };
         auditPin.Click += (_, _) => _inspector.SelectedIndex = 1;
         opts.Controls.Add(auditPin);
+        _blindButton.Click += (_, _) => ToggleBlind();
+        opts.Controls.Add(_blindButton);
         bar.Controls.Add(opts, 7, 0);
         return bar;
     }
@@ -361,6 +390,106 @@ public partial class Form1 : Form
         _inspector.AppendAudit($"preset deleted: {name}");
     }
 
+    // ================= blind mode =================
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == (Keys.Control | Keys.Shift | Keys.B))
+        {
+            ToggleBlind();
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private void ToggleBlind()
+    {
+        if (_blindMode) ExitBlind(); else EnterBlind();
+    }
+
+    private void EnterBlind()
+    {
+        _blindMode = true;
+        _blindAfterStream = Random.Shared.Next(2) == 0 ? 'X' : 'Y';
+
+        // seal case metadata
+        _savedCaseId = _caseId.Text; _savedExaminer = _examiner.Text;
+        _savedExhibitName = _exhibitName.Text; _savedHashBadge = _hashBadge.Text;
+        _savedEvidenceInfo = _evidenceInfo.Text;
+        _caseId.Text = "———"; _caseId.ReadOnly = true;
+        _examiner.Text = "———"; _examiner.ReadOnly = true;
+        _exhibitName.Text = "EXHIBIT ■";
+        _hashBadge.Text = "SHA-256 ▮▮▮▮…";
+        _evidenceInfo.Text = "BLIND MODE — evidence details sealed until curtain lifts";
+
+        // swap inspector for the blind log
+        if (_bottomPanel is not null)
+        {
+            _bottomPanel.Controls.Remove(_inspector);
+            _inspector.Visible = false;
+            _blindNotes.Clear();
+            _bottomPanel.Controls.Add(_blindPanel, 1, 0);
+            _blindPanel.Visible = true;
+            _blindPanel.BringToFront();
+        }
+
+        _blindButton.Text = "UNBLIND";
+        UpdateAbLabel();
+        _status.Text = "BLIND MODE — curtain down (Ctrl+Shift+B to lift)";
+        _inspector.AppendAudit($"blind session opened — stream map randomised " +
+            $"(after = STREAM {_blindAfterStream})");
+        _blindNotes.Focus();
+    }
+
+    private void ExitBlind()
+    {
+        _blindMode = false;
+        char after = _blindAfterStream;
+        char before = after == 'X' ? 'Y' : 'X';
+
+        // restore case metadata
+        if (_savedCaseId is not null) { _caseId.Text = _savedCaseId; _caseId.ReadOnly = false; }
+        if (_savedExaminer is not null) { _examiner.Text = _savedExaminer; _examiner.ReadOnly = false; }
+        if (_savedExhibitName is not null) _exhibitName.Text = _savedExhibitName;
+        if (_savedHashBadge is not null) _hashBadge.Text = _savedHashBadge;
+        if (_savedEvidenceInfo is not null) _evidenceInfo.Text = _savedEvidenceInfo;
+
+        // restore inspector, retire blind panel
+        if (_bottomPanel is not null)
+        {
+            _bottomPanel.Controls.Remove(_blindPanel);
+            _blindPanel.Visible = false;
+            _inspector.Visible = true;
+            _bottomPanel.Controls.Add(_inspector, 1, 0);
+            _inspector.BringToFront();
+        }
+
+        // persist the blind log next to the exhibit
+        string notes = _blindNotes.Text.Trim();
+        if (notes.Length > 0 && _exhibit is not null)
+        {
+            try
+            {
+                string dir = Path.Combine(Path.GetDirectoryName(_exhibit.SourcePath)!, ".clarityforge");
+                Directory.CreateDirectory(dir);
+                string f = Path.Combine(dir,
+                    $"blind-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
+                File.WriteAllText(f,
+                    $"ClarityForge blind listening log\n" +
+                    $"opened/closed {DateTime.Now:yyyy-MM-dd HH:mm:ss} local\n" +
+                    $"stream map: STREAM {after} = after-chain, STREAM {before} = before/pristine\n\n" +
+                    notes + Environment.NewLine);
+                _inspector.AppendAudit($"blind log written: {f} ({notes.Length} chars)");
+            }
+            catch (Exception ex) { _inspector.AppendAudit($"blind log write failed: {ex.Message}"); }
+        }
+
+        _blindButton.Text = "BLIND";
+        UpdateAbLabel();
+        _inspector.AppendAudit($"blind session closed — stream map revealed: " +
+            $"STREAM {after} = after-chain, STREAM {before} = before/pristine");
+        _status.Text = "Curtain lifted — blind log sealed to audit trail";
+    }
+
     private void LoadChainDefaults()
     {
         _enabled.Clear();
@@ -395,7 +524,7 @@ public partial class Form1 : Form
             _lastReport = null;
             _canvas.ClearMarkers();
             _canvas.SetAfterSpectrogram(null);
-            _abButton.Text = "A/B: Before";
+            UpdateAbLabel();
 
             _exhibitName.Text = _exhibit.FileName;
             _hashBadge.Text = $"SHA-256 {_exhibit.Sha256[..12]}…  {(_exhibit.Sha256.Length == 64 ? "verified" : "")}";
@@ -407,6 +536,12 @@ public partial class Form1 : Form
                 $"LOADED      {_exhibit.LoadedUtc:yyyy-MM-dd HH:mm:ss} UTC\n" +
                 $"CASE        {(_caseId.Text.Length > 0 ? _caseId.Text : "—")}   EXAMINER {_examiner.Text}\n" +
                 $"WORKING     pristine (no edits)";
+            if (_blindMode)
+            {
+                _exhibitName.Text = "EXHIBIT ■";
+                _hashBadge.Text = "SHA-256 ▮▮▮▮…";
+                _evidenceInfo.Text = "BLIND MODE — evidence details sealed until curtain lifts";
+            }
             var strip = Controls.Find("workingStatus", true).OfType<Label>().FirstOrDefault();
             if (strip != null) strip.Text = "No working copy — pristine evidence";
             _inspector.SetFileInfo(_evidenceInfo.Text);
@@ -590,7 +725,7 @@ public partial class Form1 : Form
             var spec = await Task.Run(() => SpectrogramData.Compute(_exhibit));
             var oldAfter = _specAfter;
             _specAfter = null;
-            _abButton.Text = "A/B";
+            UpdateAbLabel();
             if (IsDisposed) { spec.Dispose(); oldAfter?.Dispose(); return; }
             await this.InvokeAsync(() =>
             {
@@ -779,7 +914,7 @@ public partial class Form1 : Form
             ex.Dispose();
             _specAfter = spec;
             _canvas.SetAfterSpectrogram(spec, showAfter: true);
-            _abButton.Text = "A/B: After";
+            UpdateAbLabel();
             _status.Text = "After-view ready — A/B toggles layers";
         }
         catch (Exception ex) { _inspector.AppendAudit($"after-view failed: {ex.Message}"); }
@@ -788,9 +923,23 @@ public partial class Form1 : Form
 
     private void AbClicked(object? s, EventArgs e)
     {
-        if (_canvas.ShowingAfter) { _canvas.ShowingAfter = false; _abButton.Text = "A/B: Before"; }
-        else if (_canvas.HasAfter) { _canvas.ShowingAfter = true; _abButton.Text = "A/B: After"; }
-        else _status.Text = "No after-view yet — run the chain first";
+        if (_canvas.ShowingAfter) _canvas.ShowingAfter = false;
+        else if (_canvas.HasAfter) _canvas.ShowingAfter = true;
+        else { _status.Text = "No after-view yet — run the chain first"; return; }
+        UpdateAbLabel();
+    }
+
+    private void UpdateAbLabel()
+    {
+        if (!_blindMode)
+        {
+            _abButton.Text = !_canvas.HasAfter ? "A/B"
+                : _canvas.ShowingAfter ? "A/B: After" : "A/B: Before";
+            return;
+        }
+        // blind: streams are anonymised; X/Y mapping is per-session random
+        char other = _blindAfterStream == 'X' ? 'Y' : 'X';
+        _abButton.Text = $"STREAM {(_canvas.ShowingAfter ? _blindAfterStream : other)}";
     }
 
     private async void BatchClicked(object? s, EventArgs e)
