@@ -288,6 +288,77 @@ public partial class Form1 : Form
                 string.Join(" → ", _nodes.Nodes.Select(n => n.Key)));
             _status.Text = "Chain order updated — applies to next RUN";
         };
+        _inspector.PresetSave.Click += PresetSaveClicked;
+        _inspector.PresetLoad.Click += PresetLoadClicked;
+        _inspector.PresetDelete.Click += PresetDeleteClicked;
+        _inspector.PresetRefresh.Click += (_, _) => RefreshPresetList();
+        RefreshPresetList();
+    }
+
+    // ================= presets =================
+    private void RefreshPresetList()
+    {
+        _inspector.PresetList.Items.Clear();
+        foreach (var n in PresetStore.List()) _inspector.PresetList.Items.Add(n);
+    }
+
+    private ChainPreset CapturePreset(string name) => new()
+    {
+        Name = name,
+        Enabled = _nodes.Nodes.Where(n => n.Enabled).Select(n => n.Key).ToArray(),
+        Params = _inspector.Params.Text,
+        StretchEnabled = _stretchCheck.Checked,
+        StretchRate = _stretchRate.Text,
+        EqRefPath = _eqRefPath.Text,
+        ChainOrder = _nodes.Nodes.Select(n => n.Key).ToArray(),
+    };
+
+    private void PresetSaveClicked(object? s, EventArgs e)
+    {
+        string? name = Microsoft.VisualBasic.Interaction.InputBox(
+            "Preset name:", "Save chain preset", "");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        PresetStore.Save(CapturePreset(name.Trim()));
+        RefreshPresetList();
+        _inspector.PresetList.SelectedItem = name.Trim();
+        _inspector.AppendAudit($"preset saved: {name.Trim()}");
+    }
+
+    private void PresetLoadClicked(object? s, EventArgs e)
+    {
+        if (_inspector.PresetList.SelectedItem is not string name) return;
+        var p = PresetStore.Load(name);
+        if (p is null) { _status.Text = $"Preset '{name}' unreadable"; return; }
+
+        var known = ChainDefs.Select(c => c.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var order = p.ChainOrder.Where(known.Contains).ToList();
+        foreach (var k in _nodes.Nodes.Select(n => n.Key))
+            if (!order.Contains(k)) order.Add(k);
+
+        var enabled = new HashSet<string>(p.Enabled, StringComparer.OrdinalIgnoreCase);
+        _enabled.Clear();
+        foreach (var en in enabled) _enabled.Add(en);
+        string TitleOf(string k) =>
+            ChainDefs.FirstOrDefault(c => c.Key == k).Title ?? k;
+        _nodes.SetChain(order.Select(k => (k, TitleOf(k), enabled.Contains(k))));
+
+        _stretchCheck.Checked = p.StretchEnabled;
+        _stretchRate.Text = string.IsNullOrWhiteSpace(p.StretchRate) ? "0.8" : p.StretchRate;
+        _eqRefPath.Text = p.EqRefPath;
+        _inspector.Params.Text = p.Params;
+        _inspector.AppendAudit($"preset loaded: {p.Name}");
+        _status.Text = $"Preset '{p.Name}' applied";
+    }
+
+    private void PresetDeleteClicked(object? s, EventArgs e)
+    {
+        if (_inspector.PresetList.SelectedItem is not string name) return;
+        if (MessageBox.Show(this, $"Delete preset '{name}'?", "Presets",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        PresetStore.Delete(name);
+        RefreshPresetList();
+        _inspector.AppendAudit($"preset deleted: {name}");
     }
 
     private void LoadChainDefaults()

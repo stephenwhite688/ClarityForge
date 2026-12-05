@@ -21,6 +21,17 @@ public sealed class InspectorPanel : TabControl
         BorderStyle = BorderStyle.None,
     };
 
+    // Presets tab
+    public readonly ListBox PresetList = new()
+    {
+        Dock = DockStyle.Fill, BackColor = Color.FromArgb(20, 21, 26),
+        ForeColor = Color.Gainsboro, BorderStyle = BorderStyle.None,
+    };
+    public readonly Button PresetSave = new() { Text = "Save current…", AutoSize = true };
+    public readonly Button PresetLoad = new() { Text = "Load", AutoSize = true };
+    public readonly Button PresetDelete = new() { Text = "Delete", AutoSize = true };
+    public readonly Button PresetRefresh = new() { Text = "Refresh", AutoSize = true };
+
     public InspectorPanel()
     {
         Dock = DockStyle.Fill;
@@ -33,6 +44,18 @@ public sealed class InspectorPanel : TabControl
         AddTab("File", FileInfo);
         AddTab("Params", Params);
 
+        var presetBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom, Height = 30, FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false, Padding = new Padding(2),
+        };
+        presetBar.Controls.AddRange(new Control[] { PresetSave, PresetLoad, PresetDelete, PresetRefresh });
+        var presetPage = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 19, 24) };
+        PresetList.Dock = DockStyle.Fill;
+        presetPage.Controls.Add(PresetList);
+        presetPage.Controls.Add(presetBar);
+        TabPages.Add(new TabPage("Presets") { BackColor = Color.FromArgb(18, 19, 24), Controls = { presetPage } });
+
         Params.Text =
             "Processor parameter overrides, one per line.\n" +
             "Format: <processor>.<Property> = <value>\n" +
@@ -41,7 +64,7 @@ public sealed class InspectorPanel : TabControl
             "     dethump.DuckFloor = 0.05\n" +
             "Processors: declip declick decrackle dethump spectralrepair\n" +
             "            tonenotch dehum dehiss dereverb comb whisper\n" +
-            "            bwext loudness";
+            "            bwext eqmatch loudness";
     }
 
     private void AddTab(string title, Control content)
