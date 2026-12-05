@@ -57,6 +57,14 @@ public sealed class RestorationOptions
     /// <summary>Loudness normalisation settings, or null to skip.</summary>
     public LoudnessNormalizeProcessor? Loudness { get; set; }
 
+    /// <summary>
+    /// Optional processor execution order — a list of processor
+    /// <see cref="IAudioProcessor.Id"/> values. When null/empty the
+    /// default forensic order is used. Ids not present in the list run
+    /// afterwards in default order; unknown ids are ignored.
+    /// </summary>
+    public IReadOnlyList<string>? ChainOrder { get; set; }
+
     /// <summary>Output file extension (default ".wav" — lossless evidence grade).</summary>
     public string OutputExtension { get; set; } = ".wav";
 

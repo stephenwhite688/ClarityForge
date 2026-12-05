@@ -82,6 +82,7 @@ namespace ClarityForge.Cli
                 match   <enrol.wav> <search.wav>    rank segments by speaker similarity
 
                 --chain name,name,...   processors (default: declip,declick,dehum,loudness)
+                --order id,id,...       execution order override (processor Ids)
                 --set proc.Prop=value   override a processor parameter
                                        (repeatable; e.g. --set dehum.FundamentalHz=100)
                 --stretch [rate]        WSOLA pitch-locked time stretch (default 0.8x)
@@ -116,11 +117,13 @@ namespace ClarityForge.Cli
             var sets = new List<string>();
             double? stretchRate = null;
             string? chainArg = defaultChain;
+            string? orderArg = null;
 
             for (int i = 0; i < flags.Length; i++)
             {
                 string f = flags[i];
                 if (f == "--chain" && i + 1 < flags.Length) chainArg = flags[++i];
+                else if (f == "--order" && i + 1 < flags.Length) orderArg = flags[++i];
                 else if (f == "--set" && i + 1 < flags.Length) sets.Add(flags[++i]);
                 else if (f == "--stretch")
                     stretchRate = i + 1 < flags.Length && !flags[i + 1].StartsWith("--")
@@ -168,6 +171,14 @@ namespace ClarityForge.Cli
                 EmbedEvidenceInOutput = Extra("evidence"),
                 GenerateSpectrograms = Extra("spectrograms"),
                 TimeStretchRate = stretchRate,
+                ChainOrder = orderArg?.Split(',', StringSplitOptions.RemoveEmptyEntries
+                    | StringSplitOptions.TrimEntries)
+                    .Select(s => s.ToLowerInvariant() switch
+                    {
+                        "comb" => "adaptivecomb", "whisper" => "whisperboost",
+                        "bwext" => "bandwidthext", "loudness" => "loudnorm", _ => s,
+                    })
+                    .ToArray(),
             };
             ApplySets(o, sets);
             return o;

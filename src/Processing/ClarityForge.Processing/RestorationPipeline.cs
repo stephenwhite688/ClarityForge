@@ -199,8 +199,8 @@ public sealed class RestorationPipeline
             }
         }
 
-        // ---- Process chain (fixed order) ----
-        var processors = new (IAudioProcessor? Proc, string Stage)[]
+        // ---- Process chain (default order, or ChainOrder override) ----
+        var processors = new List<(IAudioProcessor? Proc, string Stage)>
         {
             (_options.Declip, "declip"),
             (_options.Declick, "declick"),
@@ -217,6 +217,19 @@ public sealed class RestorationPipeline
             (_options.EqMatch, "eqmatch"),
             (_options.Loudness, "loudnorm"),
         };
+
+        if (_options.ChainOrder is { Count: > 0 } order)
+        {
+            var pos = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < order.Count; i++)
+                pos.TryAdd(order[i], i);
+            // Stable sort: listed processors by requested position, the
+            // rest keep default order at the end.
+            processors = processors
+                .OrderBy(p => pos.TryGetValue(p.Proc?.Id ?? "", out var pi)
+                    ? pi : int.MaxValue)
+                .ToList();
+        }
 
         int step = 0, totalSteps = processors.Count(p => p.Proc is not null);
         foreach (var (proc, _) in processors)

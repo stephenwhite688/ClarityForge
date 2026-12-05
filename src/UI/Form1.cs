@@ -282,6 +282,12 @@ public partial class Form1 : Form
             if (on) _enabled.Add(key); else _enabled.Remove(key);
             _inspector.AppendAudit($"chain {(on ? "enable" : "bypass")} {key}");
         };
+        _nodes.ChainReordered += () =>
+        {
+            _inspector.AppendAudit("chain reordered: " +
+                string.Join(" → ", _nodes.Nodes.Select(n => n.Key)));
+            _status.Text = "Chain order updated — applies to next RUN";
+        };
     }
 
     private void LoadChainDefaults()
@@ -562,6 +568,9 @@ public partial class Form1 : Form
             EmbedEvidenceInOutput = true,
             GenerateSpectrograms = true,
             TimeStretchRate = stretchRate,
+            ChainOrder = _nodes.Nodes
+                .Select(n => UiToStageKey.TryGetValue(n.Key, out var s) ? s : n.Key)
+                .ToList(),
         };
         ApplyParamOverrides(o);
         return o;
@@ -583,6 +592,17 @@ public partial class Form1 : Form
         ["bwext"] = nameof(RestorationOptions.BandwidthExtension),
         ["eqmatch"] = nameof(RestorationOptions.EqMatch),
         ["loudness"] = nameof(RestorationOptions.Loudness),
+    };
+
+    /// <summary>UI node key → pipeline processor Id (for ChainOrder).</summary>
+    private static readonly Dictionary<string, string> UiToStageKey = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["declip"] = "declip", ["declick"] = "declick", ["decrackle"] = "decrackle",
+        ["dethump"] = "dethump", ["spectralrepair"] = "spectralrepair",
+        ["tonenotch"] = "tonenotch", ["dehum"] = "dehum", ["dehiss"] = "dehiss",
+        ["dereverb"] = "dereverb", ["comb"] = "adaptivecomb",
+        ["whisper"] = "whisperboost", ["bwext"] = "bandwidthext",
+        ["eqmatch"] = "eqmatch", ["loudness"] = "loudnorm",
     };
 
     private void ApplyParamOverrides(RestorationOptions o)

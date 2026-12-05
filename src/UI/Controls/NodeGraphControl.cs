@@ -9,9 +9,9 @@ namespace ClarityForge.UI.Controls;
 /// <summary>
 /// Bottom dock: the restoration chain rendered as a left-to-right node
 /// graph. Each processor is a node card showing its name, enable state,
-/// and post-run stats. Clicking a node toggles it in the chain; clicking
-/// the stats line cycles detail. Patch-cable styling is decorative for
-/// v1 — order is fixed by the pipeline.
+/// and post-run stats. Clicking a node toggles it in the chain; dragging
+/// a node horizontally reorders the pipeline (fires
+/// <see cref="ChainReordered"/>). Dragging empty space pans the strip.
 /// </summary>
 public sealed class NodeGraphControl : Control
 {
@@ -25,6 +25,8 @@ public sealed class NodeGraphControl : Control
     }
 
     public event Action<string, bool>? NodeToggled;
+    /// <summary>Fired after a node drag commits a new chain order.</summary>
+    public event Action? ChainReordered;
 
     private readonly List<NodeInfo> _nodes = new();
     private int _nodeW = 150, _nodeH = 64, _gap = 26;
@@ -32,6 +34,10 @@ public sealed class NodeGraphControl : Control
     private bool _dragging;
     private Point _dragStart;
     private int _dragScroll;
+    private int _pressIdx = -1;          // node under mouse-down (-1 = none/empty)
+    private Point _pressPos;
+    private bool _nodeDragging;          // reorder drag in progress
+    private int _dropIndex = -1;         // insertion slot for indicator
 
     public NodeGraphControl()
     {
@@ -99,6 +105,14 @@ public sealed class NodeGraphControl : Control
             x += _nodeW + _gap;
         }
 
+        // insertion indicator while reordering
+        if (_nodeDragging && _dropIndex >= 0)
+        {
+            int bx = _gap + _dropIndex * (_nodeW + _gap) - _scrollX;
+            using var pen = new Pen(Color.FromArgb(120, 220, 255), 2f) { DashStyle = DashStyle.Dash };
+            g.DrawLine(pen, bx - _gap / 2, 6, bx - _gap / 2, Height - 6);
+        }
+
         // right-edge fade hint if scrollable
         if (ContentWidth - _scrollX > Width)
         {
@@ -154,29 +168,41 @@ public sealed class NodeGraphControl : Control
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button == MouseButtons.Left)
+        if (e.Button != MouseButtons.Left) return;
+        Capture = true;
+        int idx = HitNode(e.X, e.Y);
+        if (idx >= 0)
         {
-            int idx = HitNode(e.X, e.Y);
-            if (idx >= 0)
-            {
-                var n = _nodes[idx];
-                n.Enabled = !n.Enabled;
-                NodeToggled?.Invoke(n.Key, n.Enabled);
-                Invalidate();
-            }
-            else
-            {
-                _dragging = true;
-                _dragStart = e.Location;
-                _dragScroll = _scrollX;
-            }
+            // defer the enable-toggle until MouseUp so a drag can reorder
+            _pressIdx = idx;
+            _pressPos = e.Location;
+        }
+        else
+        {
+            _dragging = true;
+            _dragStart = e.Location;
+            _dragScroll = _scrollX;
         }
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (_dragging)
+        if (_nodeDragging)
+        {
+            _dropIndex = DropIndexAt(e.X);
+            Cursor = Cursors.SizeWE;
+            Invalidate();
+        }
+        else if (_pressIdx >= 0 &&
+                 Math.Abs(e.X - _pressPos.X) + Math.Abs(e.Y - _pressPos.Y) > 5)
+        {
+            _nodeDragging = true;
+            _dropIndex = DropIndexAt(e.X);
+            Cursor = Cursors.SizeWE;
+            Invalidate();
+        }
+        else if (_dragging)
         {
             _scrollX = Math.Clamp(_dragScroll - (e.X - _dragStart.X),
                 0, Math.Max(0, ContentWidth - Width));
@@ -192,7 +218,43 @@ public sealed class NodeGraphControl : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        Capture = false;
+        if (_nodeDragging)
+        {
+            CommitReorder();
+        }
+        else if (_pressIdx >= 0 && e.Button == MouseButtons.Left)
+        {
+            var n = _nodes[_pressIdx];
+            n.Enabled = !n.Enabled;
+            NodeToggled?.Invoke(n.Key, n.Enabled);
+            Invalidate();
+        }
+        _nodeDragging = false;
+        _dropIndex = -1;
+        _pressIdx = -1;
         _dragging = false;
+        Invalidate();
+    }
+
+    /// <summary>Insertion slot (0..count) under content x, centre-based.</summary>
+    private int DropIndexAt(int viewX)
+    {
+        double cx = viewX + _scrollX;
+        int idx = (int)Math.Floor((cx - _gap - _nodeW / 2.0) / (_nodeW + _gap)) + 1;
+        return Math.Clamp(idx, 0, _nodes.Count);
+    }
+
+    private void CommitReorder()
+    {
+        int from = _pressIdx;
+        if (from < 0 || _dropIndex < 0) return;
+        int insertAt = _dropIndex - (_dropIndex > from ? 1 : 0);
+        if (insertAt == from || insertAt < 0 || insertAt >= _nodes.Count) return;
+        var node = _nodes[from];
+        _nodes.RemoveAt(from);
+        _nodes.Insert(insertAt, node);
+        ChainReordered?.Invoke();
     }
 
     private int HitNode(int x, int y)
