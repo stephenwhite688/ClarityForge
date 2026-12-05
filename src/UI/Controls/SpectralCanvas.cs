@@ -88,6 +88,16 @@ public sealed class SpectralCanvas : Control
         Invalidate();
     }
 
+    /// <summary>Swaps the working spectrogram layer after an edit without
+    /// resetting the view; clears any stale A/B "after" layer.</summary>
+    public void SetSpectrogram(SpectrogramData spec)
+    {
+        _spec = spec;
+        _specAfter = null;
+        _showAfter = false;
+        Invalidate();
+    }
+
     public void SetPlayhead(double sec)
     {
         PlayheadSec = sec;

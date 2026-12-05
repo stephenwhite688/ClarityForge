@@ -3,6 +3,8 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using AudioForge.DSP;
+using AudioForge.DSP.Analysis;
 using AudioForge.IO;
 using AudioForge.IO.Codecs;
 
@@ -96,6 +98,95 @@ public sealed class Exhibit : IDisposable
                 Samples[i * Channels + c] *= g;
         }
         _dirty = true;
+    }
+
+    /// <summary>Spectral attenuation: STFT → scale bins inside
+    /// [freqLowHz, freqHighHz] × [startSec, endSec] by gainDb with cosine
+    /// edges in both domains → ISTFT/OLA back into the working buffer.
+    /// This is the interactive spectral-editor "attenuate" operation —
+    /// unlike <see cref="ApplyGainRegion"/> it is frequency-selective.</summary>
+    public void ApplySpectralAttenuation(double startSec, double endSec,
+        double freqLowHz, double freqHighHz, double gainDb)
+    {
+        if (gainDb >= 0) return;
+        int sr = SampleRate;
+        double nyq = sr / 2.0;
+        double fLo = Math.Max(0, Math.Min(freqLowHz, nyq));
+        double fHi = Math.Max(fLo, Math.Min(freqHighHz, nyq));
+        if (fHi - fLo < sr / 4096.0 * 2) { ApplyGainRegion(startSec, endSec, gainDb); return; }
+
+        const int fftSize = 4096;
+        int pad = fftSize;
+        int s = Math.Max(0, (int)(startSec * sr) - pad);
+        int e = Math.Min((int)TotalFrames, (int)(endSec * sr) + pad);
+        if (e <= s) return;
+        int frames = e - s;
+        int n = frames * Channels;
+        var region = new float[n];
+        Array.Copy(Samples, s * Channels, region, 0, n);
+
+        double edgeSec = Math.Min(0.05, Math.Max(0.005, (endSec - startSec) / 8));
+        var mod = new AttenuationModifier(startSec, endSec, edgeSec,
+            fLo, fHi, (float)Math.Pow(10.0, gainDb / 20.0), sr, fftSize,
+            regionStartSec: (double)s / sr);
+        var output = new float[n];
+        Stft.ProcessInterleaved(region, output, Channels, mod, sr, fftSize, 0, WindowType.Hann);
+        Array.Copy(output, 0, Samples, s * Channels, n);
+        _dirty = true;
+    }
+
+    /// <summary>Per-frame spectral gain: separable smooth time-window ×
+    /// smooth frequency-band mask, applied to every channel identically.</summary>
+    private sealed class AttenuationModifier : ISpectralModifier
+    {
+        private readonly double _t0, _t1, _edge, _fLo, _fHi, _gain, _binHz, _trans;
+        private readonly double _regionStartSec;
+
+        public AttenuationModifier(double t0, double t1, double edgeSec,
+            double fLo, double fHi, float gain, int sampleRate, int fftSize,
+            double regionStartSec = 0)
+        {
+            _t0 = t0; _t1 = t1; _edge = edgeSec;
+            _fLo = fLo; _fHi = fHi; _gain = gain;
+            _binHz = (double)sampleRate / fftSize;
+            _trans = Math.Max(2 * _binHz, (_fHi - _fLo) * 0.15);
+            _regionStartSec = regionStartSec;
+        }
+
+        private static double Sstep(double x)
+        {
+            x = Math.Clamp(x, 0, 1);
+            return x * x * (3 - 2 * x);
+        }
+
+        public void ProcessFrame(Span<float> re, Span<float> im, int channel, double timeSeconds)
+        {
+            double t = _regionStartSec + timeSeconds;
+            double wT;
+            if (_edge <= 0) wT = (t >= _t0 && t <= _t1) ? 1 : 0;
+            else
+            {
+                double rise = (_t0 - _edge <= t && t < _t0) ? (t - (_t0 - _edge)) / _edge : (t >= _t0 ? 1 : 0);
+                double fall = (t > _t1 && t <= _t1 + _edge) ? ((_t1 + _edge) - t) / _edge : (t <= _t1 ? 1 : 0);
+                wT = Sstep(Math.Min(rise, fall));
+            }
+            if (wT <= 1e-4) return;
+
+            int half = re.Length / 2;
+            for (int k = 0; k < re.Length; k++)
+            {
+                int kb = Math.Min(k, re.Length - k);          // mirror for negative freqs
+                double f = kb * _binHz;
+                double wF = Sstep((f - (_fLo - _trans / 2)) / _trans)
+                          * (1 - Sstep((f - (_fHi + _trans / 2)) / _trans));
+                double g = 1 + (_gain - 1) * wT * wF;
+                if (g < 0.9999)
+                {
+                    re[k] = (float)(re[k] * g);
+                    im[k] = (float)(im[k] * g);
+                }
+            }
+        }
     }
 
     /// <summary>Writes the current buffer to the working-copy WAV (next to

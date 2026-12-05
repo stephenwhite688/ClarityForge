@@ -412,11 +412,13 @@ public partial class Form1 : Form
         switch (action)
         {
             case SpectralCanvas.CanvasAction.Attenuate:
-                _exhibit.ApplyGainRegion(info.StartSec, info.EndSec, -12.0);
-                _inspector.AppendAudit($"attenuate -12dB {info.StartSec:F2}-{info.EndSec:F2}s " +
+                _exhibit.ApplySpectralAttenuation(info.StartSec, info.EndSec,
+                    info.FreqLowHz, info.FreqHighHz, -12.0);
+                _inspector.AppendAudit($"spectral attenuate -12dB {info.StartSec:F2}-{info.EndSec:F2}s " +
                     $"{info.FreqLowHz:F0}-{info.FreqHighHz:F0}Hz");
                 _status.Text = "Selection attenuated -12 dB — flushing working copy…";
                 await FlushWorkingCopy();
+                _ = RefreshSpectrogramAsync();
                 break;
             case SpectralCanvas.CanvasAction.NoisePrint:
                 try
@@ -440,8 +442,9 @@ public partial class Form1 : Form
                     $"region RMS {rms:F1} dBFS\n" +
                     $"samples   {((long)((info.EndSec - info.StartSec) * _exhibit.SampleRate)) * _exhibit.Channels:N0}\n\n" +
                     "Right-click canvas for playhead/zoom actions.\n" +
-                    "Attenuate applies -12 dB with 20 ms cosine edges to the\n" +
-                    "working buffer and flushes a working-copy WAV.");
+                    "Attenuate applies -12 dB inside the selected time ×\n" +
+                    "frequency region (spectral STFT mask, cosine edges)\n" +
+                    "to the working buffer and flushes a working-copy WAV.");
                 _inspector.SelectedIndex = 0;
                 break;
         }
@@ -478,6 +481,31 @@ public partial class Form1 : Form
             PlayMonitor();
         }
         catch (Exception ex) { _status.Text = $"Working copy failed: {ex.Message}"; }
+    }
+
+    /// <summary>Recomputes the canvas spectrogram after a working-buffer
+    /// edit; also drops the stale post-run A/B layer.</summary>
+    private async Task RefreshSpectrogramAsync()
+    {
+        if (_exhibit == null || _spectrogramsBusy) return;
+        _spectrogramsBusy = true;
+        try
+        {
+            var spec = await Task.Run(() => SpectrogramData.Compute(_exhibit));
+            var oldAfter = _specAfter;
+            _specAfter = null;
+            _abButton.Text = "A/B";
+            if (IsDisposed) { spec.Dispose(); oldAfter?.Dispose(); return; }
+            await this.InvokeAsync(() =>
+            {
+                _specBefore?.Dispose();
+                _specBefore = spec;
+                oldAfter?.Dispose();
+                _canvas.SetSpectrogram(spec);
+            });
+        }
+        catch (Exception ex) { _inspector.AppendAudit($"spectrogram refresh failed: {ex.Message}"); }
+        finally { _spectrogramsBusy = false; }
     }
 
     // ================= run =================
