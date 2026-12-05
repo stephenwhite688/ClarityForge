@@ -135,6 +135,119 @@ public sealed class Exhibit : IDisposable
         _dirty = true;
     }
 
+    /// <summary>Harmonic comb edit: STFT → attenuate (or boost) only the
+    /// bins near each harmonic k·f0 that falls inside
+    /// [freqLowHz, freqHighHz] × [startSec, endSec], leaving the
+    /// inter-harmonic gaps untouched → ISTFT/OLA. Used by the canvas
+    /// comb brush to lift or suppress a voice/motor across all its
+    /// partials at once. gainDb may be negative (suppress) or positive
+    /// (lift, capped at +12 dB).</summary>
+    public void ApplyCombAttenuation(double startSec, double endSec,
+        double f0Hz, double toothHalfWidthRatio,
+        double freqLowHz, double freqHighHz, double gainDb)
+    {
+        if (Math.Abs(gainDb) < 0.01 || f0Hz <= 0) return;
+        gainDb = Math.Clamp(gainDb, -60.0, 12.0);
+        int sr = SampleRate;
+        double nyq = sr / 2.0;
+        double fLo = Math.Max(0, Math.Min(freqLowHz, nyq));
+        double fHi = Math.Max(fLo, Math.Min(freqHighHz, nyq));
+        double halfW = Math.Max(f0Hz * toothHalfWidthRatio, sr / 4096.0);
+        // teeth that intersect the selection's frequency range
+        var teeth = new List<double>();
+        for (int k = 1; k * f0Hz - halfW < fHi && k * f0Hz + halfW > fLo; k++)
+        {
+            double c = k * f0Hz;
+            if (c - halfW < fHi && c + halfW > fLo && c < nyq) teeth.Add(c);
+        }
+        if (teeth.Count == 0) { ApplyGainRegion(startSec, endSec, Math.Min(gainDb, 0)); return; }
+
+        const int fftSize = 4096;
+        int pad = fftSize;
+        int s = Math.Max(0, (int)(startSec * sr) - pad);
+        int e = Math.Min((int)TotalFrames, (int)(endSec * sr) + pad);
+        if (e <= s) return;
+        int frames = e - s;
+        int n = frames * Channels;
+        var region = new float[n];
+        Array.Copy(Samples, s * Channels, region, 0, n);
+
+        double edgeSec = Math.Min(0.05, Math.Max(0.005, (endSec - startSec) / 8));
+        var mod = new CombModifier(startSec, endSec, edgeSec,
+            teeth, halfW, (float)Math.Pow(10.0, gainDb / 20.0), sr, fftSize,
+            regionStartSec: (double)s / sr);
+        var output = new float[n];
+        Stft.ProcessInterleaved(region, output, Channels, mod, sr, fftSize, 0, WindowType.Hann);
+        Array.Copy(output, 0, Samples, s * Channels, n);
+        _dirty = true;
+    }
+
+    /// <summary>Comb-teeth spectral gain: per-bin mask = max over harmonic
+    /// teeth of a smooth tooth profile; inter-harmonic bins get unity.</summary>
+    private sealed class CombModifier : ISpectralModifier
+    {
+        private readonly double _t0, _t1, _edge, _gain, _binHz, _trans, _regionStartSec;
+        private readonly float[] _toothMask;   // per non-negative-freq bin
+
+        public CombModifier(double t0, double t1, double edgeSec,
+            IReadOnlyList<double> teeth, double halfWidth,
+            float gain, int sampleRate, int fftSize, double regionStartSec = 0)
+        {
+            _t0 = t0; _t1 = t1; _edge = edgeSec;
+            _gain = gain;
+            _binHz = (double)sampleRate / fftSize;
+            _trans = Math.Max(2 * _binHz, halfWidth * 0.3);
+            _regionStartSec = regionStartSec;
+
+            int half = fftSize / 2 + 1;
+            _toothMask = new float[half];
+            for (int k = 0; k < half; k++)
+            {
+                double f = k * _binHz;
+                double best = 0;
+                foreach (var c in teeth)
+                {
+                    double d = Math.Abs(f - c);
+                    if (d >= halfWidth + _trans) continue;
+                    double w = 1 - Sstep((d - halfWidth) / _trans);
+                    if (w > best) best = w;
+                }
+                _toothMask[k] = (float)best;
+            }
+        }
+
+        private static double Sstep(double x)
+        {
+            x = Math.Clamp(x, 0, 1);
+            return x * x * (3 - 2 * x);
+        }
+
+        public void ProcessFrame(Span<float> re, Span<float> im, int channel, double timeSeconds)
+        {
+            double t = _regionStartSec + timeSeconds;
+            double wT;
+            if (_edge <= 0) wT = (t >= _t0 && t <= _t1) ? 1 : 0;
+            else
+            {
+                double rise = (_t0 - _edge <= t && t < _t0) ? (t - (_t0 - _edge)) / _edge : (t >= _t0 ? 1 : 0);
+                double fall = (t > _t1 && t <= _t1 + _edge) ? ((_t1 + _edge) - t) / _edge : (t <= _t1 ? 1 : 0);
+                wT = Sstep(Math.Min(rise, fall));
+            }
+            if (wT <= 1e-4) return;
+
+            int half = re.Length / 2;
+            for (int k = 0; k < re.Length; k++)
+            {
+                int kb = Math.Min(k, re.Length - k);
+                double wF = _toothMask[kb];
+                if (wF <= 1e-4) continue;
+                double g = 1 + (_gain - 1) * wT * wF;
+                re[k] = (float)(re[k] * g);
+                im[k] = (float)(im[k] * g);
+            }
+        }
+    }
+
     /// <summary>Per-frame spectral gain: separable smooth time-window ×
     /// smooth frequency-band mask, applied to every channel identically.</summary>
     private sealed class AttenuationModifier : ISpectralModifier

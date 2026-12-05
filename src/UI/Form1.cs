@@ -651,6 +651,24 @@ public partial class Form1 : Form
                 await FlushWorkingCopy();
                 _ = RefreshSpectrogramAsync();
                 break;
+            case SpectralCanvas.CanvasAction.CombAtten:
+            case SpectralCanvas.CanvasAction.CombBoost:
+                double f0 = _canvas.CombF0;
+                if (f0 <= 0)
+                {
+                    _status.Text = "No comb f0 — Alt+wheel on the canvas to detect/adjust";
+                    break;
+                }
+                double cgain = action == SpectralCanvas.CanvasAction.CombAtten ? -12.0 : 6.0;
+                _exhibit.ApplyCombAttenuation(info.StartSec, info.EndSec, f0, 0.22,
+                    info.FreqLowHz, info.FreqHighHz, cgain);
+                _inspector.AppendAudit($"comb {(cgain < 0 ? "suppress" : "lift")} {cgain:+0;-0}dB " +
+                    $"f0={f0:F1}Hz {info.StartSec:F2}-{info.EndSec:F2}s " +
+                    $"{info.FreqLowHz:F0}-{info.FreqHighHz:F0}Hz");
+                _status.Text = $"Comb {(cgain < 0 ? "suppress" : "lift")} @ {f0:F1} Hz harmonics — flushing working copy…";
+                await FlushWorkingCopy();
+                _ = RefreshSpectrogramAsync();
+                break;
             case SpectralCanvas.CanvasAction.NoisePrint:
                 try
                 {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using AudioForge.Analysis;
 using ClarityForge.UI.Audio;
 
 namespace ClarityForge.UI.Controls;
@@ -21,7 +22,7 @@ public sealed class SpectralCanvas : Control
         public List<PointF> Lasso = new();   // display-space polygon
     }
 
-    public enum CanvasAction { Attenuate, NoisePrint, Inspect }
+    public enum CanvasAction { Attenuate, NoisePrint, Inspect, CombAtten, CombBoost }
 
     public event Action<double>? SeekRequested;
     public event Action<SelectionInfo, CanvasAction>? ActionRequested;
@@ -49,7 +50,11 @@ public sealed class SpectralCanvas : Control
     private bool _hasHover;
     private ContextMenuStrip? _ctxMenu;
     private Panel? _hud;
+    private Button? _hudCombAtten, _hudCombBoost;
     private SelectionInfo? _currentSelection;
+
+    // harmonic comb brush: f0 <= 0 = off; Alt+wheel adjusts (auto-detects)
+    private double _combF0;
 
     private static readonly Color BgColor = Color.FromArgb(13, 14, 18);
     private static readonly Color WaveColor = Color.FromArgb(80, 200, 255);
@@ -140,6 +145,10 @@ public sealed class SpectralCanvas : Control
     }
 
     public bool HasAfter => _specAfter != null;
+
+    /// <summary>Comb-brush fundamental (Hz); 0 when the brush is off.</summary>
+    public double CombF0 => _combF0;
+    public bool CombActive => _combF0 > 0;
 
     public void ZoomFull()
     {
@@ -256,6 +265,23 @@ public sealed class SpectralCanvas : Control
             g.DrawLine(pen, x, r.Top, x, r.Bottom);
             using var phb = new SolidBrush(PlayheadColor);
             g.FillRectangle(phb, x - 3, r.Top, 7, 10);
+        }
+
+        // harmonic comb guide lines
+        if (_combF0 > 0)
+        {
+            using var combPen = new Pen(Color.FromArgb(190, 255, 160, 60), 1f)
+            { DashStyle = DashStyle.Dash };
+            for (int k = 1; k * _combF0 <= _freqHigh; k++)
+            {
+                double f = k * _combF0;
+                if (f < _freqLow) continue;
+                int y = FreqToY(f);
+                g.DrawLine(combPen, r.Left, y, r.Right, y);
+            }
+            TextRenderer.DrawText(g, $"comb {_combF0:F1} Hz",
+                new Font(Font.FontFamily, 7.5f, FontStyle.Bold),
+                new Point(r.Right - 80, r.Top + 2), Color.FromArgb(255, 170, 80));
         }
 
         // axes + ruler
@@ -375,6 +401,20 @@ public sealed class SpectralCanvas : Control
     {
         base.OnMouseWheel(e);
         if (_exhibit == null) return;
+
+        // Alt(+Ctrl) = comb brush: auto-detect f0 on first use, then
+        // adjust ±0.5 semitone per notch (±0.1 with Ctrl for fine trim)
+        if (Control.ModifierKeys.HasFlag(Keys.Alt))
+        {
+            if (_combF0 <= 0) _combF0 = EstimateF0(XToSec(e.X));
+            if (_combF0 <= 0) _combF0 = 120;
+            double semis = (e.Delta > 0 ? 1 : -1)
+                * (Control.ModifierKeys.HasFlag(Keys.Control) ? 0.2 : 0.5);
+            _combF0 = Math.Clamp(_combF0 * Math.Pow(2, semis / 12), 55, 800);
+            Invalidate();
+            return;
+        }
+
         double factor = e.Delta > 0 ? 0.75 : 1.33;
         if (Control.ModifierKeys.HasFlag(Keys.Shift))
         {
@@ -503,8 +543,26 @@ public sealed class SpectralCanvas : Control
                 b.Click += (_, _) => { ActionRequested?.Invoke(info, a); _hud?.Hide(); };
                 flow.Controls.Add(b);
             }
+            Button MkHudButton(string text, CanvasAction act, SelectionInfo sel)
+            {
+                var bb = new Button { Text = text, AutoSize = true, Margin = new Padding(2), FlatStyle = FlatStyle.Flat, ForeColor = Color.FromArgb(255, 190, 120) };
+                bb.Click += (_, _) => { ActionRequested?.Invoke(sel, act); _hud?.Hide(); };
+                return bb;
+            }
             _hud.Controls.Add(flow);
+
+            // comb-brush actions — visible only while a comb f0 is set
+            _hudCombAtten = MkHudButton("Comb −12 dB", CanvasAction.CombAtten, info);
+            _hudCombBoost = MkHudButton("Comb +6 dB", CanvasAction.CombBoost, info);
+            flow.Controls.Add(_hudCombAtten);
+            flow.Controls.Add(_hudCombBoost);
+            _hudCombAtten.Visible = _hudCombBoost.Visible = _combF0 > 0;
+
             Controls.Add(_hud);
+        }
+        else
+        {
+            _hudCombAtten!.Visible = _hudCombBoost!.Visible = _combF0 > 0;
         }
         // position near selection centre
         int cx = SecToX((info.StartSec + info.EndSec) / 2);
@@ -513,6 +571,27 @@ public sealed class SpectralCanvas : Control
             Math.Clamp(cy + 10, 4, Math.Max(4, Height - _hud.Height - 4)));
         _hud.Visible = true;
         _hud.BringToFront();
+    }
+
+    /// <summary>Median voiced pitch around <paramref name="centerSec"/>
+    /// via autocorrelation pitch tracking (±2.5 s window).</summary>
+    private double EstimateF0(double centerSec)
+    {
+        if (_exhibit == null) return 0;
+        int sr = _exhibit.SampleRate, ch = _exhibit.Channels;
+        long half = (long)(2.5 * sr);
+        long c = (long)(centerSec * sr);
+        long s = Math.Max(0, c - half);
+        long e = Math.Min(_exhibit.TotalFrames, c + half);
+        if (e - s < sr) return 0;
+        var slice = new float[(int)((e - s) * ch)];
+        Array.Copy(_exhibit.Samples, s * ch, slice, 0, slice.Length);
+        var rep = PitchTracker.Analyze(slice, ch, sr,
+            frameMs: 40, hopMs: 20, minFreq: 60, maxFreq: 600);
+        var voiced = rep.Frames
+            .Where(f => f.Confidence > 0.4 && f.FrequencyHz > 0)
+            .Select(f => f.FrequencyHz).OrderBy(x => x).ToList();
+        return voiced.Count == 0 ? 0 : voiced[voiced.Count / 2];
     }
 
     private void BuildContextMenu()
@@ -531,6 +610,14 @@ public sealed class SpectralCanvas : Control
             Invalidate();
         });
         _ctxMenu.Items.Add("Zoom full", null, (_, _) => ZoomFull());
+        _ctxMenu.Items.Add(new ToolStripSeparator());
+        _ctxMenu.Items.Add("Re-detect comb f0 here", null, (_, _) =>
+        {
+            _combF0 = EstimateF0(XToSec((int)_hoverPos.X));
+            if (_combF0 <= 0) _combF0 = 120;
+            Invalidate();
+        });
+        _ctxMenu.Items.Add("Clear comb brush", null, (_, _) => { _combF0 = 0; Invalidate(); });
         MouseUp += (_, e) =>
         {
             if (e.Button == MouseButtons.Right && _hasHover) _ctxMenu?.Show(this, e.Location);
