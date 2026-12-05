@@ -8,7 +8,7 @@ using ClarityForge.Processing.Processors;
 //   clarityforge batch   <inputDir> <outDir> [same chain flags]
 //
 // Chain flags: declip declick decrackle dethump spectralrepair dehum dehiss dereverb comb
-//              whisper bwext loudness
+//              whisper bwext eqmatch loudness
 // Extra flags (default on where sensible): auth residual stoi events audit
 //              evidence dossier spectrograms
 
@@ -21,7 +21,7 @@ namespace ClarityForge.Cli
         private static readonly HashSet<string> ChainNames = new(StringComparer.OrdinalIgnoreCase)
         {
             "declip", "declick", "decrackle", "dethump", "spectralrepair", "tonenotch", "dehum", "dehiss",
-            "dereverb", "comb", "whisper", "bwext", "loudness",
+            "dereverb", "comb", "whisper", "bwext", "eqmatch", "loudness",
         };
 
         private static readonly HashSet<string> ExtraNames = new(StringComparer.OrdinalIgnoreCase)
@@ -104,6 +104,7 @@ namespace ClarityForge.Cli
             ["comb"] = nameof(RestorationOptions.AdaptiveComb),
             ["whisper"] = nameof(RestorationOptions.WhisperBoost),
             ["bwext"] = nameof(RestorationOptions.BandwidthExtension),
+            ["eqmatch"] = nameof(RestorationOptions.EqMatch),
             ["loudness"] = nameof(RestorationOptions.Loudness),
         };
 
@@ -156,6 +157,7 @@ namespace ClarityForge.Cli
                 AdaptiveComb = On("comb") ? new AdaptiveCombProcessor() : null,
                 WhisperBoost = On("whisper") ? new WhisperBoostProcessor() : null,
                 BandwidthExtension = On("bwext") ? new BandwidthExtensionProcessor() : null,
+                EqMatch = On("eqmatch") ? new EqMatchProcessor() : null,
                 Loudness = On("loudness") ? new LoudnessNormalizeProcessor() : null,
                 RunAuthenticityChecks = Extra("auth"),
                 WriteResidualBus = Extra("residual"),

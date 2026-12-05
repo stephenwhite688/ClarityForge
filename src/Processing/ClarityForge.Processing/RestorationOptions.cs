@@ -48,6 +48,12 @@ public sealed class RestorationOptions
     /// </summary>
     public BandwidthExtensionProcessor? BandwidthExtension { get; set; }
 
+    /// <summary>
+    /// Spectral-match EQ settings (reference file + band parameters), or
+    /// null to skip.
+    /// </summary>
+    public EqMatchProcessor? EqMatch { get; set; }
+
     /// <summary>Loudness normalisation settings, or null to skip.</summary>
     public LoudnessNormalizeProcessor? Loudness { get; set; }
 

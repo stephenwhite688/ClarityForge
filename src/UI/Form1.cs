@@ -51,6 +51,8 @@ public partial class Form1 : Form
     private readonly Button _loadButton = new() { Text = "LOAD EXHIBIT…", Dock = DockStyle.Top, Height = 34 };
     private readonly CheckBox _stretchCheck = new() { Text = "WSOLA stretch", AutoSize = true };
     private readonly TextBox _stretchRate = new() { Width = 50, Text = "0.8" };
+    private readonly TextBox _eqRefPath = new() { Width = 170 };
+    private readonly Button _eqRefBrowse = new() { Text = "EQ ref…", AutoSize = true };
     private readonly ProgressBar _progress = new() { Dock = DockStyle.Bottom, Height = 4, Style = ProgressBarStyle.Continuous };
     private readonly Label _status = new() { Dock = DockStyle.Bottom, Height = 22, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0) };
 
@@ -76,7 +78,8 @@ public partial class Form1 : Form
         ("spectralrepair", "Spectral repair"), ("tonenotch", "Tone notch"),
         ("dehum", "De-hum"), ("dehiss", "De-hiss"), ("dereverb", "De-reverb"),
         ("comb", "Comb filter"), ("whisper", "Whisper boost"),
-        ("bwext", "Bandwidth ext"), ("loudness", "Loudness -23 LUFS"),
+        ("bwext", "Bandwidth ext"), ("eqmatch", "EQ match"),
+        ("loudness", "Loudness -23 LUFS"),
     };
 
     private static readonly HashSet<string> DefaultChain = new(StringComparer.OrdinalIgnoreCase)
@@ -192,6 +195,9 @@ public partial class Form1 : Form
         opts.Controls.Add(_stretchCheck);
         opts.Controls.Add(_stretchRate);
         opts.Controls.Add(new Label { Text = "×", AutoSize = true, Padding = new Padding(0, 4, 0, 0) });
+        opts.Controls.Add(new Label { Text = "EQ ref", AutoSize = true, Padding = new Padding(4, 4, 0, 0) });
+        opts.Controls.Add(_eqRefPath);
+        opts.Controls.Add(_eqRefBrowse);
         var auditPin = new Button { Text = "Audit log", AutoSize = true };
         auditPin.Click += (_, _) => _inspector.SelectedIndex = 1;
         opts.Controls.Add(auditPin);
@@ -231,6 +237,9 @@ public partial class Form1 : Form
         }
         _stretchRate.BackColor = Color.FromArgb(30, 32, 40);
         _stretchRate.ForeColor = Color.Gainsboro;
+        _eqRefPath.BackColor = Color.FromArgb(30, 32, 40);
+        _eqRefPath.ForeColor = Color.Gainsboro;
+        _eqRefPath.BorderStyle = BorderStyle.FixedSingle;
         _masterToggle.ForeColor = Color.FromArgb(255, 200, 120);
         _deltaButton.FlatAppearance.BorderColor = Color.FromArgb(90, 140, 200);
         _abButton.FlatAppearance.BorderColor = Color.FromArgb(90, 140, 200);
@@ -242,6 +251,16 @@ public partial class Form1 : Form
     private void WireEvents()
     {
         _loadButton.Click += LoadClicked;
+        _eqRefBrowse.Click += (_, _) =>
+        {
+            var dlg = new OpenFileDialog
+            {
+                Title = "Select EQ reference recording",
+                Filter = "Audio files|*.wav;*.flac;*.mp3;*.ogg;*.m4a;*.aac;*.wma;*.opus|All files|*.*",
+            };
+            if (dlg.ShowDialog(this) == DialogResult.OK)
+                _eqRefPath.Text = dlg.FileName;
+        };
         _playButton.Click += PlayClicked;
         _stopButton.Click += (_, _) => { _player?.Stop(); _monitorOverride = null; };
         _deltaButton.Click += DeltaClicked;
@@ -531,6 +550,7 @@ public partial class Form1 : Form
             AdaptiveComb = On("comb") ? new AdaptiveCombProcessor() : null,
             WhisperBoost = On("whisper") ? new WhisperBoostProcessor() : null,
             BandwidthExtension = On("bwext") ? new BandwidthExtensionProcessor() : null,
+            EqMatch = On("eqmatch") ? new EqMatchProcessor { ReferencePath = _eqRefPath.Text.Trim() } : null,
             Loudness = On("loudness") ? new LoudnessNormalizeProcessor() : null,
             // forensic workstation: full artefact set on by default
             RunAuthenticityChecks = true,
@@ -561,6 +581,7 @@ public partial class Form1 : Form
         ["comb"] = nameof(RestorationOptions.AdaptiveComb),
         ["whisper"] = nameof(RestorationOptions.WhisperBoost),
         ["bwext"] = nameof(RestorationOptions.BandwidthExtension),
+        ["eqmatch"] = nameof(RestorationOptions.EqMatch),
         ["loudness"] = nameof(RestorationOptions.Loudness),
     };
 

@@ -214,6 +214,7 @@ public sealed class RestorationPipeline
             (_options.AdaptiveComb, "adaptivecomb"),
             (_options.WhisperBoost, "whisperboost"),
             (_options.BandwidthExtension, "bandwidthext"),
+            (_options.EqMatch, "eqmatch"),
             (_options.Loudness, "loudnorm"),
         };
 
