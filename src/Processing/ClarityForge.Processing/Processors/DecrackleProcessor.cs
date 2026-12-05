@@ -26,7 +26,7 @@ public sealed class DecrackleProcessor : IAudioProcessor
     public double BandHz { get; set; } = 2000.0;
 
     /// <summary>Outlier threshold as a multiple of the window median |residual|.</summary>
-    public double OutlierK { get; set; } = 4.0;
+    public double OutlierK { get; set; } = 5.0;
 
     /// <summary>Absolute floor for outlier detection (dBFS).</summary>
     public double FloorDb { get; set; } = -55.0;
@@ -39,14 +39,18 @@ public sealed class DecrackleProcessor : IAudioProcessor
     /// <summary>Hop size (ms) for crackle-density counting.</summary>
     public double HopMs { get; set; } = 10.0;
 
-    /// <summary>Outliers required inside one hop to mark it crackle-active.</summary>
-    public int MinFlagsPerHop { get; set; } = 2;
+    /// <summary>Outliers required inside one hop to mark it crackle-active.
+    /// Ground-in crackle is dense and continuous; programme transients
+    /// (sibilance, onsets) are bursty — the density gate is what keeps
+    /// this processor off clean speech.</summary>
+    public int MinFlagsPerHop { get; set; } = 6;
 
     /// <summary>Active hops closer than this (ms) merge into one region.</summary>
     public double MergeGapMs { get; set; } = 100.0;
 
-    /// <summary>Regions shorter than this (ms) are discarded.</summary>
-    public double MinRegionMs { get; set; } = 50.0;
+    /// <summary>Regions shorter than this (ms) are discarded — crackle
+    /// regions are sustained; short blips belong to declick.</summary>
+    public double MinRegionMs { get; set; } = 100.0;
 
     /// <summary>Region padding applied before suppression (ms).</summary>
     public double PadMs { get; set; } = 5.0;
@@ -57,6 +61,25 @@ public sealed class DecrackleProcessor : IAudioProcessor
     /// <summary>Fraction of the excess above the cap that is removed
     /// (0 = full suppression, 1 = no change).</summary>
     public double SuppressRatio { get; set; } = 0.2;
+
+    /// <summary>
+    /// Spike gate: a sample must also exceed this multiple of the window's
+    /// 90th-percentile |residual| to count as an outlier. Programme HF
+    /// (sibilance, harmonics) populates the p90 — its peaks rarely exceed
+    /// ~3×p90. Crackle spikes are the extreme tail and clear it easily.
+    /// This is the guard that keeps decrackle off clean speech.
+    /// </summary>
+    public double SpikeK { get; set; } = 3.0;
+
+    /// <summary>
+    /// Programme-protection floor for the suppression cap, as a fraction of
+    /// the window's 90th-percentile |residual|. When speech/music dominates
+    /// the band, the p90 tracks the programme level — capping suppression
+    /// near it stops crackle repair from ducking genuine programme HF.
+    /// When crackle dominates, p90 sits inside the crackle itself and real
+    /// spikes still exceed the cap.
+    /// </summary>
+    public double ProgrammeCapK { get; set; } = 1.0;
 
     /// <summary>Lowest gain applied to a flagged sample — bounds how deep a
     /// single crackle peak can duck the programme.</summary>
@@ -101,9 +124,12 @@ public sealed class DecrackleProcessor : IAudioProcessor
                 h[i] = hp2.ProcessSample(hp1.ProcessSample(x));
             }
 
-            // Robust level per analysis window: median |h|.
+            // Robust level per analysis window: median |h| is the crackle
+            // floor estimate; p90 |h| tracks the programme level and feeds
+            // the programme-protection cap.
             int nBlocks = (frames + win - 1) / win;
             var level = new float[nBlocks];
+            var prog = new float[nBlocks];
             var buf = new float[Math.Min(win, frames)];
             for (int b = 0; b < nBlocks; b++)
             {
@@ -112,8 +138,11 @@ public sealed class DecrackleProcessor : IAudioProcessor
                 var span = buf.AsSpan(0, n);
                 span.Sort();
                 level[b] = n % 2 == 1 ? span[n / 2] : (span[n / 2 - 1] + span[n / 2]) * 0.5f;
+                int p90 = Math.Min(n - 1, (int)(n * 0.9));
+                prog[b] = span[p90];
             }
             float LevelAt(int i) => level[Math.Min(i / win, nBlocks - 1)];
+            float ProgAt(int i) => prog[Math.Min(i / win, nBlocks - 1)];
 
             // Pass 1: flag outliers and count flags per hop.
             var flagged = new bool[frames];
@@ -121,8 +150,9 @@ public sealed class DecrackleProcessor : IAudioProcessor
             var hopCounts = new int[hops];
             for (int i = 0; i < frames; i++)
             {
+                float a = MathF.Abs(h[i]);
                 float thr = MathF.Max(floor, (float)OutlierK * LevelAt(i));
-                if (MathF.Abs(h[i]) > thr)
+                if (a > thr && a > (float)(SpikeK * ProgAt(i)))
                 {
                     flagged[i] = true;
                     hopCounts[i / hop]++;
@@ -168,7 +198,9 @@ public sealed class DecrackleProcessor : IAudioProcessor
             {
                 if (!flagged[i] || !inRegion[i]) continue;
                 float a = MathF.Abs(h[i]);
-                float cap = MathF.Max(floor, (float)SuppressCapK * LevelAt(i));
+                float cap = MathF.Max(floor,
+                    MathF.Max((float)SuppressCapK * LevelAt(i),
+                              (float)(ProgrammeCapK * ProgAt(i))));
                 if (a <= cap) continue;
                 float reduced = cap + (a - cap) * (float)SuppressRatio;
                 target[i] = Math.Max((float)GainFloor, reduced / a);
@@ -192,6 +224,7 @@ public sealed class DecrackleProcessor : IAudioProcessor
             ["applied"] = regionsRepaired > 0,
             ["bandHz"] = BandHz,
             ["outlierK"] = OutlierK,
+            ["spikeK"] = SpikeK,
             ["floorDb"] = FloorDb,
             ["windowMs"] = WindowMs,
             ["hopMs"] = HopMs,
@@ -199,6 +232,7 @@ public sealed class DecrackleProcessor : IAudioProcessor
             ["suppressCapK"] = SuppressCapK,
             ["suppressRatio"] = SuppressRatio,
             ["gainFloor"] = GainFloor,
+            ["programmeCapK"] = ProgrammeCapK,
             ["outliersDetected"] = outliersDetected,
             ["regionsRepaired"] = regionsRepaired,
             ["regionsSkipped"] = regionsSkipped,

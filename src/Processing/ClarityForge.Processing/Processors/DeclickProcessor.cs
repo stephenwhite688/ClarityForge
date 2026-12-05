@@ -25,6 +25,18 @@ public sealed class DeclickProcessor : IAudioProcessor
     /// </summary>
     public double SpreadMultiplier { get; set; } = 6.0;
 
+    /// <summary>
+    /// Residual must additionally exceed this multiple of the local RMS
+    /// (window <see cref="LocalRmsMs"/> centred on the sample). Harmonic
+    /// programme content produces neighbour-median residuals proportional
+    /// to its own level; real clicks stand far above it. This is the guard
+    /// that keeps declick off clean program material.
+    /// </summary>
+    public double LocalRmsK { get; set; } = 1.5;
+
+    /// <summary>Local RMS window length in milliseconds.</summary>
+    public double LocalRmsMs { get; set; } = 10.0;
+
     /// <summary>Neighbourhood radius on each side (window = 2r+1).</summary>
     public int WindowRadius { get; set; } = 2;
 
@@ -40,12 +52,22 @@ public sealed class DeclickProcessor : IAudioProcessor
         int frames = samples.Length / channels;
         int r = Math.Max(1, WindowRadius);
         float absFloor = (float)Math.Pow(10.0, ThresholdDb / 20.0);
+        int rmsHalf = Math.Max(8, (int)(LocalRmsMs * sampleRate / 2000.0));
         long flaggedSamples = 0;
         int repairedRuns = 0, repairedSamples = 0, skippedRuns = 0;
 
         for (int c = 0; c < channels; c++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            // Prefix sum of squares → O(1) local RMS per sample.
+            var pref = new double[frames + 1];
+            for (int i = 0; i < frames; i++)
+            {
+                float v = samples[i * channels + c];
+                pref[i + 1] = pref[i] + v * v;
+            }
+
             var flagged = new bool[frames];
             var neighbours = new float[2 * r];
             var deviations = new float[2 * r];
@@ -64,7 +86,10 @@ public sealed class DeclickProcessor : IAudioProcessor
                 float spread = Median(deviations, n);
 
                 float resid = MathF.Abs(samples[i * channels + c] - med);
-                float threshold = MathF.Max(absFloor, (float)SpreadMultiplier * spread);
+                int lo = Math.Max(0, i - rmsHalf), hi = Math.Min(frames, i + rmsHalf + 1);
+                double rms = Math.Sqrt((pref[hi] - pref[lo]) / (hi - lo));
+                float threshold = MathF.Max(absFloor,
+                    MathF.Max((float)SpreadMultiplier * spread, (float)(LocalRmsK * rms)));
                 if (resid > threshold) flagged[i] = true;
             }
 
@@ -99,6 +124,8 @@ public sealed class DeclickProcessor : IAudioProcessor
         {
             ["thresholdDb"] = ThresholdDb,
             ["spreadMultiplier"] = SpreadMultiplier,
+            ["localRmsK"] = LocalRmsK,
+            ["localRmsMs"] = LocalRmsMs,
             ["windowRadius"] = r,
             ["maxRunSamples"] = MaxRunSamples,
             ["clickSamplesDetected"] = flaggedSamples,
