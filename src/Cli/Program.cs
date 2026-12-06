@@ -21,7 +21,7 @@ namespace ClarityForge.Cli
         private static readonly HashSet<string> ChainNames = new(StringComparer.OrdinalIgnoreCase)
         {
             "declip", "declick", "decrackle", "dethump", "spectralrepair", "tonenotch", "dehum", "dehiss",
-            "dereverb", "comb", "whisper", "bwext", "eqmatch", "loudness",
+            "dereverb", "voiceiso", "comb", "whisper", "bwext", "eqmatch", "loudness",
         };
 
         private static readonly HashSet<string> ExtraNames = new(StringComparer.OrdinalIgnoreCase)
@@ -102,6 +102,7 @@ namespace ClarityForge.Cli
             ["dehum"] = nameof(RestorationOptions.Dehum),
             ["dehiss"] = nameof(RestorationOptions.Dehiss),
             ["dereverb"] = nameof(RestorationOptions.Dereverb),
+            ["voiceiso"] = nameof(RestorationOptions.VoiceIsolation),
             ["comb"] = nameof(RestorationOptions.AdaptiveComb),
             ["whisper"] = nameof(RestorationOptions.WhisperBoost),
             ["bwext"] = nameof(RestorationOptions.BandwidthExtension),
@@ -157,6 +158,7 @@ namespace ClarityForge.Cli
                 Dehum = On("dehum") ? new DehumProcessor() : null,
                 Dehiss = On("dehiss") ? new DehissProcessor() : null,
                 Dereverb = On("dereverb") ? new DereverbProcessor() : null,
+                VoiceIsolation = On("voiceiso") ? new VoiceIsolationProcessor() : null,
                 AdaptiveComb = On("comb") ? new AdaptiveCombProcessor() : null,
                 WhisperBoost = On("whisper") ? new WhisperBoostProcessor() : null,
                 BandwidthExtension = On("bwext") ? new BandwidthExtensionProcessor() : null,

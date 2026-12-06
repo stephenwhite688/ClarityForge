@@ -42,6 +42,9 @@ public sealed class RestorationOptions
     /// <summary>Whisper-boost spectral expansion settings, or null to skip.</summary>
     public WhisperBoostProcessor? WhisperBoost { get; set; }
 
+    /// <summary>Voice-isolation (dialogue enhancement) settings, or null to skip.</summary>
+    public VoiceIsolationProcessor? VoiceIsolation { get; set; }
+
     /// <summary>
     /// Bandwidth-extension (spectral folding) settings for band-limited
     /// sources, or null to skip.
