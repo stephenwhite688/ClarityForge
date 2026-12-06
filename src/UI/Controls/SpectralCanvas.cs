@@ -27,6 +27,8 @@ public sealed class SpectralCanvas : Control
     public event Action<double>? SeekRequested;
     public event Action<SelectionInfo, CanvasAction>? ActionRequested;
     public event Action<SelectionInfo>? SelectionChanged;
+    /// <summary>Raised by the context menu "ENF grid match…" item.</summary>
+    public event Action? EnfMatchRequested;
 
     private Exhibit? _exhibit;
     private SpectrogramData? _spec;
@@ -55,6 +57,10 @@ public sealed class SpectralCanvas : Control
 
     // harmonic comb brush: f0 <= 0 = off; Alt+wheel adjusts (auto-detects)
     private double _combF0;
+
+    // ENF (mains hum) lane along the bottom of the plot
+    private EnfReport? _enf;
+    private const int EnfLaneHeight = 46;
 
     private static readonly Color BgColor = Color.FromArgb(13, 14, 18);
     private static readonly Color WaveColor = Color.FromArgb(80, 200, 255);
@@ -158,11 +164,26 @@ public sealed class SpectralCanvas : Control
         Invalidate();
     }
 
+    /// <summary>Installs the ENF (electric-network-frequency) report; the
+    /// thin lane under the plot appears when the hum lock is usable.</summary>
+    public void SetEnfReport(EnfReport? report)
+    {
+        // Show the lane whenever a phase lock exists; the label carries the
+        // confidence so marginal locks are still inspectable.
+        _enf = report is { Trace.Count: >= 10 } && report.LockConfidence >= 0.3
+            ? report : null;
+        Invalidate();
+    }
+
+    public EnfReport? EnfReport => _enf;
+
     // ---------- coordinate mapping ----------
     private Rectangle PlotRect()
     {
-        // leave 46 px left for freq axis, 22 px bottom for time ruler
-        return new Rectangle(46, 4, Math.Max(10, Width - 50), Math.Max(10, Height - 30));
+        // leave 46 px left for freq axis, 30 px bottom for time ruler,
+        // plus the ENF lane strip when a usable hum lock exists
+        return new Rectangle(46, 4, Math.Max(10, Width - 50),
+            Math.Max(10, Height - 30 - (_enf != null ? EnfLaneHeight : 0)));
     }
 
     private double XToSec(int x)
@@ -284,6 +305,9 @@ public sealed class SpectralCanvas : Control
                 new Point(r.Right - 80, r.Top + 2), Color.FromArgb(255, 170, 80));
         }
 
+        // ENF lane (thin strip under the plot, shares the time axis)
+        if (_enf != null) DrawEnfLane(g, r);
+
         // axes + ruler
         DrawAxes(g, r);
 
@@ -373,20 +397,87 @@ public sealed class SpectralCanvas : Control
             TextRenderer.DrawText(g, lbl, Font, new Point(2, y - 7), Color.Gray);
         }
 
-        // time ticks (bottom)
+        // time ticks (bottom, below the ENF lane when present)
+        int tickY = _enf != null ? Height - 24 : r.Bottom;
         double tStep = NiceStep(_viewDuration / 8);
         double t0 = Math.Ceiling(_viewStart / tStep) * tStep;
         for (double t = t0; t <= _viewStart + _viewDuration; t += tStep)
         {
             int x = SecToX(t);
-            g.DrawLine(axisPen, x, r.Bottom, x, r.Bottom + 4);
+            g.DrawLine(axisPen, x, tickY, x, tickY + 4);
             double rel = t - _viewStart;
             string lbl = _viewDuration < 2 ? $"{rel * 1000:F0}ms"
                 : _viewDuration < 120 ? $"{rel:F1}s" : $"{(int)rel / 60}:{(int)rel % 60:D2}";
             var sz = TextRenderer.MeasureText(lbl, Font);
             TextRenderer.DrawText(g, lbl, Font,
-                new Point(x - sz.Width / 2, r.Bottom + 6), Color.Gray);
+                new Point(x - sz.Width / 2, tickY + 6), Color.Gray);
         }
+    }
+
+    /// <summary>Thin ENF lane: hum amplitude (filled) + instantaneous
+    /// frequency deviation around the mean (line) + splice-suspect ticks.</summary>
+    private void DrawEnfLane(Graphics g, Rectangle plot)
+    {
+        var lr = new Rectangle(plot.Left, plot.Bottom + 4, plot.Width, EnfLaneHeight - 12);
+        using var bg = new SolidBrush(Color.FromArgb(16, 18, 24));
+        g.FillRectangle(bg, lr);
+        using var edge = new Pen(Color.FromArgb(60, 90, 110));
+        g.DrawRectangle(edge, lr);
+
+        var tr = _enf!.Trace;
+        if (tr.Count < 2) return;
+
+        double t0 = tr[0].TimeSeconds, t1 = tr[^1].TimeSeconds;
+        double span = Math.Max(1e-6, t1 - t0);
+        double meanF = _enf.MeanFrequencyHz;
+
+        // amplitude → filled curve (normalised to trace peak)
+        double peakA = 0;
+        foreach (var p in tr) if (p.Amplitude > peakA) peakA = p.Amplitude;
+        if (peakA <= 0) peakA = 1;
+        var ampPts = new List<Point>(tr.Count);
+        var freqPts = new List<Point>(tr.Count);
+        foreach (var p in tr)
+        {
+            if (p.TimeSeconds < _viewStart || p.TimeSeconds > _viewStart + _viewDuration) continue;
+            int x = SecToX(p.TimeSeconds);
+            int yAmp = lr.Bottom - 2 - (int)Math.Clamp(p.Amplitude / peakA, 0, 1) * (lr.Height / 2);
+            ampPts.Add(new Point(x, yAmp));
+            // freq deviation ±0.5 Hz around mean → mid-band
+            double dev = Math.Clamp((p.FrequencyHz - meanF) / 0.5, -1, 1);
+            int yF = lr.Top + lr.Height / 2 - (int)(dev * (lr.Height / 2 - 3));
+            freqPts.Add(new Point(x, yF));
+        }
+        if (ampPts.Count > 1)
+        {
+            using var ampPen = new Pen(Color.FromArgb(90, 220, 130), 1f);
+            g.DrawLines(ampPen, ampPts.ToArray());
+            using var fill = new SolidBrush(Color.FromArgb(30, 220, 130));
+            var fillPts = new List<Point>(ampPts) { new Point(ampPts[^1].X, lr.Bottom), new Point(ampPts[0].X, lr.Bottom) };
+            g.FillPolygon(fill, fillPts.ToArray());
+        }
+        if (freqPts.Count > 1)
+        {
+            using var fPen = new Pen(Color.FromArgb(90, 200, 230), 1f);
+            g.DrawLines(fPen, freqPts.ToArray());
+        }
+
+        // splice suspects → red ticks
+        using var spPen = new Pen(Color.FromArgb(230, 80, 80), 1.6f);
+        foreach (int idx in _enf.SpliceSuspects)
+        {
+            if (idx < 0 || idx >= tr.Count) continue;
+            double sec = tr[idx].TimeSeconds;
+            if (sec < _viewStart || sec > _viewStart + _viewDuration) continue;
+            int x = SecToX(sec);
+            g.DrawLine(spPen, x, lr.Top, x, lr.Bottom);
+        }
+
+        // label
+        string lbl = $"ENF {_enf.GridHz:F0} Hz grid · {meanF:F3} Hz · σ {_enf.FrequencyStdHz * 1000:F0} mHz"
+            + $" · lock {_enf.LockConfidence:P0} · conf {_enf.Confidence:F2}"
+            + (_enf.SpliceSuspects.Count > 0 ? $" · {_enf.SpliceSuspects.Count} splice suspect(s)" : "");
+        TextRenderer.DrawText(g, lbl, Font, new Point(lr.Left + 4, lr.Top + 2), Color.FromArgb(140, 190, 160));
     }
 
     private static double NiceStep(double raw)
@@ -618,6 +709,8 @@ public sealed class SpectralCanvas : Control
             Invalidate();
         });
         _ctxMenu.Items.Add("Clear comb brush", null, (_, _) => { _combF0 = 0; Invalidate(); });
+        _ctxMenu.Items.Add(new ToolStripSeparator());
+        _ctxMenu.Items.Add("ENF grid match…", null, (_, _) => EnfMatchRequested?.Invoke());
         MouseUp += (_, e) =>
         {
             if (e.Button == MouseButtons.Right && _hasHover) _ctxMenu?.Show(this, e.Location);

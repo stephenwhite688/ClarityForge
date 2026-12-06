@@ -12,6 +12,7 @@ using ClarityForge.Processing.Processors;
 using ClarityForge.UI.Audio;
 using ClarityForge.UI.Controls;
 using ClarityForge.UI.Panels;
+using AudioForge.Analysis;
 using AudioForge.Engine;
 
 namespace ClarityForge.UI;
@@ -97,6 +98,7 @@ public partial class Form1 : Form
     private bool _shuttleActive;
     private bool _subBusy;
     private int _subDivision = 1;
+    private EnfReport? _enfReport;
 
     private static readonly (string Key, string Title)[] ChainDefs =
     {
@@ -329,6 +331,7 @@ public partial class Form1 : Form
         };
         _canvas.SeekRequested += sec => _player?.TrySeek(TimeSpan.FromSeconds(sec));
         _canvas.ActionRequested += OnCanvasAction;
+        _canvas.EnfMatchRequested += EnfMatchClicked;
         _canvas.SelectionChanged += info =>
             _inspector.AppendAudit($"selection {info.StartSec:F2}-{info.EndSec:F2}s " +
                 $"{info.FreqLowHz:F0}-{info.FreqHighHz:F0}Hz");
@@ -579,6 +582,9 @@ public partial class Form1 : Form
             _specBefore = await Task.Run(() => SpectrogramData.Compute(ex));
             _canvas.SetExhibit(ex, _specBefore);
             _canvas.ZoomFull();
+            _canvas.SetEnfReport(null);
+            _enfReport = null;
+            _ = AnalyzeEnfAsync(ex);
 
             PlayMonitor();
             _status.Text = $"Loaded {_exhibit.FileName} — {_exhibit.DurationSeconds:F1}s {_exhibit.SampleRate}Hz {_exhibit.Channels}ch";
@@ -589,6 +595,78 @@ public partial class Form1 : Form
             _inspector.AppendAudit($"LOAD FAILED {ex.Message}");
         }
         finally { _runButton.Enabled = true; }
+    }
+
+    // ================= ENF (mains hum) =================
+    private async Task AnalyzeEnfAsync(Exhibit ex)
+    {
+        try
+        {
+            // cap at ~10 minutes — ENF lock needs continuous hum, and the
+            // per-sample heterodyne is O(n); longer files get the head analysed
+            var report = await Task.Run(() =>
+            {
+                long maxFrames = ex.SampleRate * 600;
+                int frames = (int)Math.Min(ex.TotalFrames, maxFrames);
+                var span = ex.Samples.AsSpan(0, frames * ex.Channels);
+                return EnfAnalyzer.Analyze(span, ex.Channels, ex.SampleRate);
+            });
+            if (!ReferenceEquals(ex, _exhibit)) return; // stale load
+            _enfReport = report;
+            _canvas.SetEnfReport(report);
+            if (report.InsufficientSignal)
+                _inspector.AppendAudit($"ENF: no usable hum lock (conf {report.Confidence:F2}, grid {report.GridHz} Hz)");
+            else
+            {
+                _inspector.AppendAudit(
+                    $"ENF: {report.GridHz} Hz grid · mean {report.MeanFrequencyHz:F3} Hz · " +
+                    $"σ {report.FrequencyStdHz * 1000:F1} mHz · lock {report.LockConfidence:P0} · " +
+                    $"conf {report.Confidence:F2} · {report.SpliceSuspects.Count} splice suspect(s)");
+                _status.Text += $"  |  ENF {report.GridHz:F0} Hz lock conf {report.Confidence:F2}";
+            }
+        }
+        catch (Exception ex2)
+        {
+            _inspector.AppendAudit($"ENF analysis failed: {ex2.Message}");
+        }
+    }
+
+    private void EnfMatchClicked()
+    {
+        if (_enfReport == null || _enfReport.InsufficientSignal || _exhibit == null)
+        {
+            _status.Text = "No usable ENF lock — hum too weak or unstable in this exhibit";
+            return;
+        }
+        var dlg = new OpenFileDialog
+        {
+            Title = "Select grid frequency reference CSV (unix_time,freq_hz)",
+            Filter = "CSV files|*.csv;*.txt|All files|*.*",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            var grid = GridReferenceCsv.Load(dlg.FileName);
+            var fi = new FileInfo(_exhibit.SourcePath);
+            var earliest = new DateTimeOffset(fi.CreationTimeUtc, TimeSpan.Zero).AddDays(-370);
+            var latest = new DateTimeOffset(fi.LastWriteTimeUtc, TimeSpan.Zero).AddDays(1);
+            if (grid.TryMatch(_enfReport, earliest, latest, out var match) && match != null)
+            {
+                _inspector.AppendAudit(
+                    $"ENF grid match: {match.UtcTime:yyyy-MM-dd HH:mm:ss} UTC " +
+                    $"(corr {match.Correlation:F3}) vs {Path.GetFileName(dlg.FileName)}");
+                _status.Text = $"ENF match → {match.UtcTime:yyyy-MM-dd HH:mm:ss} UTC (corr {match.Correlation:F2})";
+            }
+            else
+            {
+                _inspector.AppendAudit("ENF grid match: no significant correlation in window");
+                _status.Text = "ENF grid match: no significant correlation found";
+            }
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"ENF match failed: {ex.Message}";
+        }
     }
 
     // ================= transport =================
