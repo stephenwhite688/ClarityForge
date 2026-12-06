@@ -117,6 +117,9 @@ public partial class Form1 : Form
     private Control? _evGroup, _fieldBox;
     private readonly Dictionary<Control, PopOutState> _popouts = new();
     private readonly ComboBox _taskPreset = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
+    private readonly CheckBox _touchCheck = new() { Text = "TOUCH MODE", AutoSize = true };
+    private readonly CheckBox _lockCheck = new() { Text = "LOCK", AutoSize = true };
+    private float _uiScale = 1f;
 
     private static readonly (string Key, string Title)[] ChainDefs =
     {
@@ -348,6 +351,19 @@ public partial class Form1 : Form
         strip.Controls.Add(new Label { Text = "Task", AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(10, 6, 0, 0) });
         strip.Controls.Add(_taskPreset);
         strip.Controls.Add(_hpProfile);
+        _touchCheck.CheckedChanged += (_, _) => ApplyUiScale(_touchCheck.Checked ? 1.25f : 1f);
+        strip.Controls.Add(_touchCheck);
+        _lockCheck.CheckedChanged += (_, _) =>
+        {
+            bool locked = _lockCheck.Checked;
+            _nodes.Enabled = !locked;
+            _inspector.Enabled = !locked;
+            _status.Text = locked
+                ? "Forensic lock — chain & inspector controls disabled"
+                : "Controls unlocked";
+            _inspector.AppendAudit($"controls {(locked ? "locked" : "unlocked")}");
+        };
+        strip.Controls.Add(_lockCheck);
         strip.Controls.Add(new Label
         {
             Text = "shuttle: hold J/L (Shift = 0.25×/4×, Ctrl = 0.05×/8× varispeed), K pause",
@@ -1048,6 +1064,19 @@ public partial class Form1 : Form
                 _status.Text = "Default layout restored";
                 break;
         }
+    }
+
+    // ================= touch mode / lock =================
+    private void ApplyUiScale(float target)
+    {
+        if (Math.Abs(target - _uiScale) < 0.001f) return;
+        float f = target / _uiScale;
+        Scale(new SizeF(f, f));
+        _uiScale = target;
+        _status.Text = target > 1f
+            ? "TOUCH CONSOLE MODE — controls enlarged 25%"
+            : "UI scale restored";
+        _inspector.AppendAudit($"ui scale -> {target:0.00}x");
     }
 
     // ================= timeline lanes =================
