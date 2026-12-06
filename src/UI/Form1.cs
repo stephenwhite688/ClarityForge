@@ -107,6 +107,9 @@ public partial class Form1 : Form
     private readonly SpatialPad _spatialPad = new();
     private float _spAz, _spEl, _spDist = 1f;
     private bool _spEngaged;
+    private TableLayoutPanel? _root, _centre;
+    private Control? _evGroup, _fieldBox;
+    private readonly ComboBox _taskPreset = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
 
     private static readonly (string Key, string Title)[] ChainDefs =
     {
@@ -143,6 +146,7 @@ public partial class Form1 : Form
     private void BuildLayout()
     {
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(6) };
+        _root = root;
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));   // top bar
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));   // evidence strip
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // centre row
@@ -155,12 +159,15 @@ public partial class Form1 : Form
         // centre: left evidence info is inside strip row? spec wants left dock —
         // put evidence panel as left column of centre row instead.
         var centre = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        _centre = centre;
         centre.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
         centre.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var evGroup = new GroupBox { Text = "Evidence Vault", Dock = DockStyle.Fill, ForeColor = Color.Gray };
+        _evGroup = evGroup;
         evGroup.Controls.Add(_evidenceInfo);
         evGroup.Controls.Add(_loadButton);
         var fieldBox = new GroupBox { Text = "Monitor Field", Dock = DockStyle.Bottom, Height = 128, ForeColor = Color.Gray };
+        _fieldBox = fieldBox;
         var pads = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 2, 4, 2) };
         _fieldPad.Dock = DockStyle.None;
         pads.Controls.Add(_fieldPad);
@@ -292,6 +299,18 @@ public partial class Form1 : Form
                 ? $"Binaural: az {az:+0;-0;0}° el {el:+0;-0;0}° d {dist:0.0}m — point-source monitor"
                 : "Binaural off — stereo monitor";
         };
+        _taskPreset.Items.AddRange(new object[]
+        {
+            "Task: Default layout",
+            "01 Authentication",
+            "02 Speech Clarification",
+            "03 Acoustic Ballistics",
+            "04 Court Presentation",
+        });
+        _taskPreset.SelectedIndex = 0;
+        _taskPreset.SelectedIndexChanged += (_, _) => ApplyTaskPreset(_taskPreset.SelectedIndex);
+        strip.Controls.Add(new Label { Text = "Task", AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(10, 6, 0, 0) });
+        strip.Controls.Add(_taskPreset);
         strip.Controls.Add(new Label
         {
             Text = "shuttle: hold J/L (Shift = extreme), K pause",
@@ -804,6 +823,48 @@ public partial class Form1 : Form
             _binaural = new BinauralPannerNode(rate, 2) { Enabled = false };
         ApplyBinauralParams();
         return new IAudioNode[] { _fieldNode, _binaural };
+    }
+
+    // ================= task presets =================
+    // Maps the spec's four task layouts onto the panels that exist today.
+    // Components the spec names but we haven't built (hex view, phase
+    // scope, anomaly heatmap, transcript, faders, video PiP) are noted in
+    // the status line rather than faked.
+    private void ApplyTaskPreset(int idx)
+    {
+        if (_root is null || _centre is null) return;
+        bool court = idx == 4;
+
+        // court mode: collapse bottom dock + monitor pads, widen canvas
+        _root.RowStyles[3].Height = court ? 0 : 180;
+        if (_bottomPanel is not null) _bottomPanel.Visible = !court;
+        if (_fieldBox != null) _fieldBox.Visible = !court;
+        _centre.ColumnStyles[0].Width = court ? 40 : 250;   // slim evidence rail keeps LOAD reachable
+        _evidenceInfo.Visible = !court;
+        if (_evGroup != null) _evGroup.Text = court ? "Exhibit" : "Evidence Vault";
+
+        switch (idx)
+        {
+            case 1: // Authentication — audit-first
+                _inspector.SelectedIndex = 1;
+                _status.Text = "AUTH preset — audit/report focus. Hex view, phase scope & heatmap not yet built.";
+                break;
+            case 2: // Speech clarification — vowel + monitor field
+                _inspector.SelectedIndex = 4;
+                _status.Text = "CLARIFY preset — vowel space + monitor field in view. Faders not yet built.";
+                break;
+            case 3: // Ballistics — params + honest note
+                _inspector.SelectedIndex = 3;
+                _status.Text = "BALLISTICS preset — ms/distance ruler not yet built; processor params shown.";
+                break;
+            case 4:
+                _status.Text = "COURT preset — clean canvas + transport only. RAW/ENHANCED via A/B.";
+                break;
+            default:
+                _inspector.SelectedIndex = 0;
+                _status.Text = "Default layout restored";
+                break;
+        }
     }
 
     // ================= dosimeter =================
