@@ -58,6 +58,7 @@ public partial class Form1 : Form
     private readonly SpectralCanvas _canvas = new();
     private readonly NodeGraphControl _nodes = new();
     private readonly InspectorPanel _inspector = new();
+    private readonly TimelineLanes _lanes = new();
     private readonly TextBox _evidenceInfo = new()
     {
         Dock = DockStyle.Fill, Multiline = true, ReadOnly = true,
@@ -164,10 +165,12 @@ public partial class Form1 : Form
 
         // centre: left evidence info is inside strip row? spec wants left dock —
         // put evidence panel as left column of centre row instead.
-        var centre = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        var centre = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2 };
         _centre = centre;
         centre.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
         centre.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        centre.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));   // timeline lanes
+        centre.RowStyles.Add(new RowStyle(SizeType.Percent, 100));    // canvas
         var evGroup = new GroupBox { Text = "Evidence Vault", Dock = DockStyle.Fill, ForeColor = Color.Gray };
         _evGroup = evGroup;
         evGroup.Controls.Add(_evidenceInfo);
@@ -181,8 +184,11 @@ public partial class Form1 : Form
         fieldBox.Controls.Add(pads);
         evGroup.Controls.Add(fieldBox);
         centre.Controls.Add(evGroup, 0, 0);
+        centre.SetRowSpan(evGroup, 2);
+        _lanes.Dock = DockStyle.Fill;
+        centre.Controls.Add(_lanes, 1, 0);
         _canvas.Dock = DockStyle.Fill;
-        centre.Controls.Add(_canvas, 1, 0);
+        centre.Controls.Add(_canvas, 1, 1);
         AddPopOut(_canvas, null, "⧉ canvas");
         root.Controls.Add(centre, 0, 2);
 
@@ -409,6 +415,7 @@ public partial class Form1 : Form
         _canvas.SeekRequested += sec => _player?.TrySeek(TimeSpan.FromSeconds(sec));
         _canvas.ActionRequested += OnCanvasAction;
         _canvas.EnfMatchRequested += EnfMatchClicked;
+        WireLanes();
         _canvas.SelectionChanged += info =>
             _inspector.AppendAudit($"selection {info.StartSec:F2}-{info.EndSec:F2}s " +
                 $"{info.FreqLowHz:F0}-{info.FreqHighHz:F0}Hz");
@@ -722,6 +729,8 @@ public partial class Form1 : Form
             _ = AnalyzeFormantsAsync(ex);
 
             PlayMonitor();
+            _lanes.AddExhibitLane(_exhibit);
+            _lanes.SetExhibitDuration(_exhibit.DurationSeconds);
             _status.Text = $"Loaded {_exhibit.FileName} — {_exhibit.DurationSeconds:F1}s {_exhibit.SampleRate}Hz {_exhibit.Channels}ch";
         }
         catch (Exception ex)
@@ -1004,6 +1013,7 @@ public partial class Form1 : Form
 
         // court mode: collapse bottom dock + monitor pads, widen canvas
         _root.RowStyles[3].Height = court ? 0 : 180;
+        _centre.RowStyles[0].Height = court ? 0 : 132;   // timeline lanes
         if (_bottomPanel is not null) _bottomPanel.Visible = !court;
         if (_fieldBox != null) _fieldBox.Visible = !court;
         _centre.ColumnStyles[0].Width = court ? 40 : 250;   // slim evidence rail keeps LOAD reachable
@@ -1032,6 +1042,109 @@ public partial class Form1 : Form
                 _status.Text = "Default layout restored";
                 break;
         }
+    }
+
+    // ================= timeline lanes =================
+    private void WireLanes()
+    {
+        _lanes.LoadRefRequested += LoadRefTrack;
+        _lanes.MeasureRequested += MeasureDrift;
+        _lanes.CompensateRequested += CompensateDrift;
+        _lanes.RemoveRequested += () =>
+        {
+            _lanes.RemoveLane(_lanes.SelectedIndex);
+            _inspector.AppendAudit("timeline lane removed");
+        };
+        _lanes.ClearPinsRequested += () =>
+        {
+            for (int i = 0; i < _lanes.Lanes.Count; i++) _lanes.ClearPins(i);
+            _inspector.AppendAudit("timeline pins cleared");
+        };
+        _lanes.SeekRequested += sec => _player?.TrySeek(TimeSpan.FromSeconds(sec));
+        _lanes.Notify += s => _status.Text = s;
+    }
+
+    private async void LoadRefTrack()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Select reference recording for timeline",
+            Filter = "Audio files|*.wav;*.flac;*.mp3;*.ogg;*.m4a;*.aac;*.wma;*.opus|All files|*.*",
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        _status.Text = "Loading reference track…";
+        try
+        {
+            var ex = await Exhibit.LoadAsync(dlg.FileName);
+            _lanes.AddTrackLane(ex, ex.FileName);
+            _inspector.AppendAudit($"timeline ref track: {ex.FileName} ({ex.DurationSeconds:F1}s)");
+            _status.Text = $"Ref '{ex.FileName}' on timeline — click lane, set Pin A/B on EXHIBIT + ref, Measure drift";
+        }
+        catch (Exception exx) { _status.Text = $"Ref track failed: {exx.Message}"; }
+    }
+
+    private void MeasureDrift()
+    {
+        var ex = _lanes.Lanes.Count > 0 ? _lanes.Lanes[0] : null;
+        if (ex?.PinA is not { } ea || ex.PinB is not { } eb)
+        {
+            _lanes.NotifyStatus("set Pin A and Pin B on the EXHIBIT lane first");
+            return;
+        }
+        bool any = false;
+        for (int i = 1; i < _lanes.Lanes.Count; i++)
+        {
+            var l = _lanes.Lanes[i];
+            if (l.PinA is not { } fa || l.PinB is not { } fb) { _lanes.SetDrift(i, null); continue; }
+            try
+            {
+                double k = DriftCompensator.DriftRatio(ea, eb, fa, fb);
+                double ppm = (k - 1) * 1e6;
+                _lanes.SetDrift(i, ppm);
+                any = true;
+                _inspector.AppendAudit($"drift {l.Name}: {ppm:+0.0000;-0.0000} ppm (k={k:F7})");
+            }
+            catch { _lanes.SetDrift(i, null); }
+        }
+        _lanes.NotifyStatus(any
+            ? "drift measured — select a lane and Compensate to retime it"
+            : "no reference lane has both pins set");
+    }
+
+    private async void CompensateDrift()
+    {
+        var lane = _lanes.Selected;
+        if (lane is null || lane.IsExhibit) { _lanes.NotifyStatus("select a reference lane"); return; }
+        var ex = _lanes.Lanes.Count > 0 ? _lanes.Lanes[0] : null;
+        if (ex?.PinA is not { } ea || ex.PinB is not { } eb ||
+            lane.PinA is not { } fa || lane.PinB is not { } fb)
+        {
+            _lanes.NotifyStatus("need Pin A + Pin B on EXHIBIT and this lane");
+            return;
+        }
+        double k;
+        try { k = DriftCompensator.DriftRatio(ea, eb, fa, fb); }
+        catch (Exception exx) { _lanes.NotifyStatus(exx.Message); return; }
+        if (Math.Abs(k - 1) < 2e-6) { _lanes.NotifyStatus("drift negligible (<2 ppm)"); return; }
+        var src = lane.Source;
+        if (src is null) return;
+        double step = 1.0 / k;   // varispeed step: display duration = file × k
+        _status.Text = $"Compensating drift on {lane.Name}…";
+        try
+        {
+            float[] comp = await Task.Run(() =>
+                DriftCompensator.Varispeed(src.Samples, src.Channels, step));
+            string dir = Path.Combine(Path.GetDirectoryName(src.SourcePath)!, ".clarityforge");
+            Directory.CreateDirectory(dir);
+            string outPath = Path.Combine(dir,
+                $"{Path.GetFileNameWithoutExtension(src.SourcePath)}.driftcomp.wav");
+            await DriftCompensator.WriteWavAsync(outPath, comp, src.SampleRate, src.Channels);
+            double ppm = (k - 1) * 1e6;
+            _lanes.ApplyCompensation(_lanes.SelectedIndex, comp, src.SampleRate, outPath, k, ppm);
+            _inspector.AppendAudit($"drift compensation {lane.Name}: k={k:F7} ({ppm:+0.0000} ppm) -> {outPath}");
+            _status.Text = $"Drift compensated ({ppm:+0.0000} ppm) — lane realigned";
+        }
+        catch (Exception exx) { _status.Text = $"Compensation failed: {exx.Message}"; }
     }
 
     // ================= dosimeter =================
@@ -1174,7 +1287,7 @@ public partial class Form1 : Form
         var pos = _player.Position;
         var dur = _player.Duration;
         _positionLabel.Text = $"{pos:mm\\:ss\\.f} / {dur:mm\\:ss}";
-        if (_exhibit != null) _canvas.SetPlayhead(pos.TotalSeconds);
+        if (_exhibit != null) { _canvas.SetPlayhead(pos.TotalSeconds); _lanes.SetPlayhead(pos.TotalSeconds); }
         _inspector.Vowel.SetPlayhead(pos.TotalSeconds);
     }
 
