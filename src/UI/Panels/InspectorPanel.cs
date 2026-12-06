@@ -35,6 +35,9 @@ public sealed class InspectorPanel : TabControl
     // Vowel tab
     public readonly Controls.FormantWidget Vowel = new() { Dock = DockStyle.Fill };
 
+    // Transcript tab
+    public readonly TextBox Transcript = MakeLog();
+
     public InspectorPanel()
     {
         Dock = DockStyle.Fill;
@@ -47,6 +50,7 @@ public sealed class InspectorPanel : TabControl
         AddTab("File", FileInfo);
         AddTab("Params", Params);
         AddTab("Vowel", Vowel);
+        AddTab("Transcript", Transcript);
 
         var presetBar = new FlowLayoutPanel
         {

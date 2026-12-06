@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -92,6 +93,7 @@ public partial class Form1 : Form
     private readonly ProgressBar _doseBar = new() { Width = 80, Height = 14, Style = ProgressBarStyle.Continuous };
     private readonly Label _doseLabel = new() { Text = "dose —", AutoSize = true, ForeColor = Color.FromArgb(150, 160, 175), Padding = new Padding(4, 4, 0, 0) };
     private readonly Button _subButton = new() { Text = "Sub ÷1", AutoSize = true };
+    private readonly Button _transcribeButton = new() { Text = "TRANSCRIBE", AutoSize = true };
     private readonly object _doseGate = new();
     private double _doseEnergy;
     private long _doseCount;
@@ -308,6 +310,8 @@ public partial class Form1 : Form
         });
         _subButton.Click += SubClicked;
         strip.Controls.Add(_subButton);
+        _transcribeButton.Click += TranscribeClicked;
+        strip.Controls.Add(_transcribeButton);
         _fieldPad.FieldChanged += (b, w) =>
         {
             _fieldNode.Balance = b;
@@ -1317,6 +1321,66 @@ public partial class Form1 : Form
         }
         catch (Exception ex) { _status.Text = $"Translator failed: {ex.Message}"; }
         finally { _subBusy = false; _subButton.Enabled = true; }
+    }
+
+    private async void TranscribeClicked(object? s, EventArgs e)
+    {
+        if (_exhibit == null) { _status.Text = "Load an exhibit first"; return; }
+        if (_masterMode)
+        {
+            _status.Text = "MASTER mode is read-only — switch to WORKING to transcribe";
+            return;
+        }
+        _transcribeButton.Enabled = false;
+        try
+        {
+            var prog = new Progress<string>(msg =>
+                BeginInvoke(() => _status.Text = msg));
+            var result = await TranscriptService.TranscribeAsync(
+                _exhibit.Samples, _exhibit.Channels, _exhibit.SampleRate,
+                progress: prog);
+
+            // forensic outputs beside the source exhibit
+            string dir = Path.GetDirectoryName(_exhibit.SourcePath)
+                ?? Directory.GetCurrentDirectory();
+            string stem = Path.GetFileNameWithoutExtension(_exhibit.SourcePath);
+            string txtPath = Path.Combine(dir, $"{stem}.transcript.txt");
+            string jsonPath = Path.Combine(dir, $"{stem}.transcript.json");
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"# ClarityForge transcript — {result.ModelName} ({result.Language})");
+            sb.AppendLine($"# source: {_exhibit.FileName}  sr={result.SourceSampleRate}Hz  dur={result.DurationSec:F2}s");
+            foreach (var seg in result.Segments)
+                sb.AppendLine($"[{seg.StartSec,8:F2} - {seg.EndSec,8:F2}] {seg.Text}");
+            await File.WriteAllTextAsync(txtPath, sb.ToString());
+            await File.WriteAllTextAsync(jsonPath,
+                System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    model = result.ModelName, language = result.Language,
+                    source = _exhibit.FileName,
+                    sampleRate = result.SourceSampleRate,
+                    durationSec = result.DurationSec,
+                    segments = result.Segments.Select(x => new
+                    { start = x.StartSec, end = x.EndSec, text = x.Text }),
+                }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+
+            string hash;
+            await using (var fs = File.OpenRead(txtPath))
+                hash = Convert.ToHexString(
+                    System.Security.Cryptography.SHA256.HashData(fs))[..16];
+
+            _inspector.Transcript.Text = sb.ToString();
+            _inspector.SelectTab(_inspector.TabPages
+                .Cast<TabPage>().FirstOrDefault(t => t.Text == "Transcript")!);
+            _inspector.AppendAudit($"transcript: {result.Segments.Count} segments, " +
+                $"model {result.ModelName}, lang {result.Language}, sha256:{hash}");
+            _status.Text = $"Transcript: {result.Segments.Count} segments — {txtPath}";
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"Transcription failed: {ex.Message}";
+        }
+        finally { _transcribeButton.Enabled = true; }
     }
 
     private void UpdateTransport()

@@ -17,4 +17,9 @@
     <ProjectReference Include="..\..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.Analysis\AudioForge.Analysis.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+  </ItemGroup>
+
 </Project>
