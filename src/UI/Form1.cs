@@ -85,6 +85,19 @@ public partial class Form1 : Form
     private readonly HashSet<string> _enabled = new(StringComparer.OrdinalIgnoreCase);
     private bool _spectrogramsBusy;
 
+    // ---------- dosimeter / shuttle / translator ----------
+    private readonly ProgressBar _doseBar = new() { Width = 80, Height = 14, Style = ProgressBarStyle.Continuous };
+    private readonly Label _doseLabel = new() { Text = "dose —", AutoSize = true, ForeColor = Color.FromArgb(150, 160, 175), Padding = new Padding(4, 4, 0, 0) };
+    private readonly Button _subButton = new() { Text = "Sub ÷1", AutoSize = true };
+    private readonly object _doseGate = new();
+    private double _doseEnergy;
+    private long _doseCount;
+    private double _dosePeak = -120;
+    private long _doseUiTick;
+    private bool _shuttleActive;
+    private bool _subBusy;
+    private int _subDivision = 1;
+
     private static readonly (string Key, string Title)[] ChainDefs =
     {
         ("declip", "De-clip"), ("declick", "De-click"),
@@ -206,6 +219,8 @@ public partial class Form1 : Form
         transport.Controls.Add(_stopButton);
         transport.Controls.Add(_deltaButton);
         transport.Controls.Add(_positionLabel);
+        transport.Controls.Add(_doseBar);
+        transport.Controls.Add(_doseLabel);
         bar.Controls.Add(transport, 5, 0);
 
         var runPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
@@ -242,6 +257,13 @@ public partial class Form1 : Form
         {
             Name = "workingStatus", Text = "No working copy — pristine evidence",
             AutoSize = true, ForeColor = Color.FromArgb(140, 150, 165), Padding = new Padding(4, 6, 0, 0),
+        });
+        _subButton.Click += SubClicked;
+        strip.Controls.Add(_subButton);
+        strip.Controls.Add(new Label
+        {
+            Text = "shuttle: hold J/L (Shift = extreme), K pause",
+            AutoSize = true, ForeColor = Color.FromArgb(110, 120, 135), Padding = new Padding(10, 6, 0, 0),
         });
         return strip;
     }
@@ -291,7 +313,11 @@ public partial class Form1 : Form
                 _eqRefPath.Text = dlg.FileName;
         };
         _playButton.Click += PlayClicked;
-        _stopButton.Click += (_, _) => { _player?.Stop(); _monitorOverride = null; };
+        _stopButton.Click += (_, _) =>
+        {
+            _player?.Stop(); _monitorOverride = null;
+            _subDivision = 1; _subButton.Text = "Sub ÷1";
+        };
         _deltaButton.Click += DeltaClicked;
         _masterToggle.CheckedChanged += (_, _) =>
         {
@@ -572,15 +598,26 @@ public partial class Form1 : Form
         return _exhibit?.MonitorPath ?? "";
     }
 
+    private RealtimePlayer EnsurePlayer()
+    {
+        if (_player is null)
+        {
+            _player = new RealtimePlayer();
+            _player.OutputLevelDb += OnOutputLevel;
+        }
+        return _player;
+    }
+
     private async void PlayMonitor()
     {
         var path = MonitorPath();
         if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+        ResetDose();
         try
         {
-            _player ??= new RealtimePlayer();
-            await _player.PlayAsync(path);
-            _player.PlaybackCompleted += (_, _) => BeginInvoke(() => { _playButton.Text = "Play"; });
+            var p = EnsurePlayer();
+            await p.PlayAsync(path);
+            p.PlaybackCompleted += (_, _) => BeginInvoke(() => { _playButton.Text = "Play"; });
         }
         catch (Exception ex) { _status.Text = $"Playback failed: {ex.Message}"; }
     }
@@ -616,10 +653,115 @@ public partial class Form1 : Form
         if (string.IsNullOrEmpty(path)) return;
         try
         {
-            _player ??= new RealtimePlayer();
-            await _player.PlayAsync(path);
+            var p = EnsurePlayer();
+            await p.PlayAsync(path);
         }
         catch (Exception ex) { _status.Text = $"Playback failed: {ex.Message}"; }
+    }
+
+    // ================= dosimeter =================
+    private void OnOutputLevel(float db)
+    {
+        lock (_doseGate)
+        {
+            _doseEnergy += Math.Pow(10.0, db / 10.0);
+            _doseCount++;
+            if (db > _dosePeak) _dosePeak = db;
+        }
+        long now = Environment.TickCount64;
+        if (now - _doseUiTick < 200) return;
+        _doseUiTick = now;
+        try { BeginInvoke(UpdateDoseUi); } catch { }
+    }
+
+    private void ResetDose()
+    {
+        lock (_doseGate) { _doseEnergy = 0; _doseCount = 0; _dosePeak = -120; }
+        UpdateDoseUi();
+    }
+
+    private void UpdateDoseUi()
+    {
+        double laeq, peak;
+        lock (_doseGate)
+        {
+            laeq = _doseCount > 0 ? 10.0 * Math.Log10(_doseEnergy / _doseCount) : -120.0;
+            peak = _dosePeak;
+        }
+        _doseLabel.Text = $"LAeq {laeq:F1} · pk {peak:F1} dB";
+        int lvl = (int)Math.Clamp((laeq + 60.0) / 60.0 * 100.0, 0, 100);
+        if (_doseBar.Value != lvl) _doseBar.Value = lvl;
+    }
+
+    // ================= shuttle / translator =================
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (_player is { IsPlaying: true, IsPaused: false })
+        {
+            float? rate = e.KeyCode switch
+            {
+                Keys.L => e.Shift ? 4f : 2f,
+                Keys.J => e.Shift ? 0.25f : 0.5f,
+                _ => null,
+            };
+            if (rate is { } r)
+            {
+                _player.PlaybackRate = r;
+                _player.PitchPreserve = true;
+                _shuttleActive = true;
+                _status.Text = $"Shuttle {(r < 1 ? "slow" : "fast")} {r}× pitch-preserved — release J/L for 1×";
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.K)
+            {
+                _player.Pause();
+                _playButton.Text = "Resume";
+                e.Handled = true;
+            }
+        }
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        if (_shuttleActive && e.KeyCode is Keys.L or Keys.J)
+        {
+            _shuttleActive = false;
+            if (_player is { IsPlaying: true }) _player.PlaybackRate = 1f;
+            _status.Text = "Shuttle released — 1×";
+            e.Handled = true;
+        }
+        base.OnKeyUp(e);
+    }
+
+    private async void SubClicked(object? s, EventArgs e)
+    {
+        if (_exhibit == null || _subBusy) return;
+        _subDivision = _subDivision switch { 1 => 2, 2 => 4, 4 => 8, _ => 1 };
+        _subButton.Text = $"Sub ÷{_subDivision}";
+        if (_subDivision == 1)
+        {
+            _monitorOverride = null;
+            _status.Text = "Sub-harmonic translator off — monitoring exhibit";
+            PlayMonitor();
+            return;
+        }
+        _subBusy = true; _subButton.Enabled = false;
+        _status.Text = $"Rendering ÷{_subDivision} sub-harmonic monitor…";
+        try
+        {
+            var progress = new Progress<int>(p =>
+            {
+                if (p % 10 == 0)
+                    BeginInvoke(() => _status.Text = $"Rendering ÷{_subDivision} sub-harmonic… {p}%");
+            });
+            var path = await _exhibit.RenderSubHarmonicAsync(_subDivision, progress);
+            _monitorOverride = path;
+            _status.Text = $"Sub-harmonic ÷{_subDivision} ready — monitoring translated copy";
+            await PlayMonitorSafe();
+        }
+        catch (Exception ex) { _status.Text = $"Translator failed: {ex.Message}"; }
+        finally { _subBusy = false; _subButton.Enabled = true; }
     }
 
     private void UpdateTransport()

@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using AudioForge.Core;
 using AudioForge.DSP;
 using AudioForge.DSP.Analysis;
 using AudioForge.IO;
@@ -328,6 +331,67 @@ public sealed class Exhibit : IDisposable
             AudioForge.IO.DitherMode.Tpdf, ct);
         WorkingCopyPath = path;
         _dirty = false;
+        return path;
+    }
+
+    /// <summary>Renders a duration-preserving pitch-down monitor copy for the
+    /// sub-harmonic translator: pitch divided by <paramref name="division"/>
+    /// (2/4/8) via WSOLA, written as a WAV under .clarityforge/.</summary>
+    public async Task<string> RenderSubHarmonicAsync(int division,
+        IProgress<int>? progress = null, CancellationToken ct = default)
+    {
+        if (division is not (2 or 4 or 8))
+            throw new ArgumentOutOfRangeException(nameof(division), "division must be 2, 4 or 8");
+        double factor = 1.0 / division;
+        string dir = Path.Combine(Path.GetDirectoryName(SourcePath)!, ".clarityforge");
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir,
+            $"{Path.GetFileNameWithoutExtension(SourcePath)}.sub{division}.wav");
+
+        var parts = await Task.Run(() =>
+        {
+            var node = new AudioForge.DSP.TimeStretchNode(SampleRate, Channels);
+            node.Prepare(new AudioFormat(SampleRate, Channels, isFloat: true, bitsPerSample: 32));
+            node.TrySetParameter("pitch.factor", (float)factor);
+            node.TrySetParameter("time.stretch", 1f); // duration preserved
+
+            var chunks = new List<float[]>();
+            const int chunkFrames = 65536;
+            long cursor = 0;
+            while (cursor < TotalFrames)
+            {
+                ct.ThrowIfCancellationRequested();
+                int frames = (int)Math.Min(chunkFrames, TotalFrames - cursor);
+                var chunk = new float[frames * Channels];
+                Array.Copy(Samples, (int)(cursor * Channels), chunk, 0, chunk.Length);
+                chunks.Add(node.ProcessBlock(chunk, frames));
+                cursor += frames;
+                progress?.Report((int)(cursor * 100 / TotalFrames));
+            }
+            chunks.Add(node.Flush());
+            return chunks;
+        }, ct);
+
+        long totalSamples = parts.Sum(p => (long)p.Length);
+        if (totalSamples > int.MaxValue)
+            throw new InvalidOperationException("Rendered audio too large");
+        var all = new float[(int)totalSamples];
+        int off = 0;
+        foreach (var p in parts) { Array.Copy(p, 0, all, off, p.Length); off += p.Length; }
+
+        long cursor2 = 0; long total = totalSamples / Channels;
+        var stream = AudioStream.CreateStreaming(SampleRate, Channels, total,
+            (dest, count) =>
+            {
+                long remaining = total - cursor2;
+                int frames = (int)Math.Min(count, remaining);
+                if (frames <= 0) return 0;
+                Array.Copy(all, (int)(cursor2 * Channels), dest, 0, frames * Channels);
+                cursor2 += frames;
+                return frames;
+            });
+        await new WavCodec().WriteAsync(path, stream, null, 32, false,
+            AudioForge.IO.DitherMode.Tpdf, ct);
         return path;
     }
 
