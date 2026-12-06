@@ -32,6 +32,9 @@ public sealed class InspectorPanel : TabControl
     public readonly Button PresetDelete = new() { Text = "Delete", AutoSize = true };
     public readonly Button PresetRefresh = new() { Text = "Refresh", AutoSize = true };
 
+    // Vowel tab
+    public readonly Controls.FormantWidget Vowel = new() { Dock = DockStyle.Fill };
+
     public InspectorPanel()
     {
         Dock = DockStyle.Fill;
@@ -43,6 +46,7 @@ public sealed class InspectorPanel : TabControl
         AddTab("Audit", Audit);
         AddTab("File", FileInfo);
         AddTab("Params", Params);
+        AddTab("Vowel", Vowel);
 
         var presetBar = new FlowLayoutPanel
         {

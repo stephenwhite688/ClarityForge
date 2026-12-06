@@ -585,6 +585,8 @@ public partial class Form1 : Form
             _canvas.SetEnfReport(null);
             _enfReport = null;
             _ = AnalyzeEnfAsync(ex);
+            _inspector.Vowel.SetTrack(new List<FormantPoint>());
+            _ = AnalyzeFormantsAsync(ex);
 
             PlayMonitor();
             _status.Text = $"Loaded {_exhibit.FileName} — {_exhibit.DurationSeconds:F1}s {_exhibit.SampleRate}Hz {_exhibit.Channels}ch";
@@ -628,6 +630,22 @@ public partial class Form1 : Form
         catch (Exception ex2)
         {
             _inspector.AppendAudit($"ENF analysis failed: {ex2.Message}");
+        }
+    }
+
+    // ================= formant / vowel track =================
+    private async Task AnalyzeFormantsAsync(Exhibit ex)
+    {
+        try
+        {
+            var track = await FormantTracker.TrackAsync(ex);
+            if (!ReferenceEquals(ex, _exhibit)) return;
+            _inspector.Vowel.SetTrack(track);
+            _inspector.AppendAudit($"formants: {track.Count} voiced frames tracked");
+        }
+        catch (Exception ex2)
+        {
+            _inspector.AppendAudit($"formant tracking failed: {ex2.Message}");
         }
     }
 
@@ -849,6 +867,7 @@ public partial class Form1 : Form
         var dur = _player.Duration;
         _positionLabel.Text = $"{pos:mm\\:ss\\.f} / {dur:mm\\:ss}";
         if (_exhibit != null) _canvas.SetPlayhead(pos.TotalSeconds);
+        _inspector.Vowel.SetPlayhead(pos.TotalSeconds);
     }
 
     // ================= canvas actions =================
