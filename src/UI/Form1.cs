@@ -14,6 +14,7 @@ using ClarityForge.UI.Controls;
 using ClarityForge.UI.Panels;
 using AudioForge.Analysis;
 using AudioForge.Core;
+using AudioForge.DSP.Spatial;
 using AudioForge.Engine;
 
 namespace ClarityForge.UI;
@@ -102,6 +103,10 @@ public partial class Form1 : Form
     private EnfReport? _enfReport;
     private readonly StereoFieldNode _fieldNode = new();
     private readonly FieldPad _fieldPad = new();
+    private BinauralPannerNode _binaural = new(48000, 2) { Enabled = false };
+    private readonly SpatialPad _spatialPad = new();
+    private float _spAz, _spEl, _spDist = 1f;
+    private bool _spEngaged;
 
     private static readonly (string Key, string Title)[] ChainDefs =
     {
@@ -156,8 +161,11 @@ public partial class Form1 : Form
         evGroup.Controls.Add(_evidenceInfo);
         evGroup.Controls.Add(_loadButton);
         var fieldBox = new GroupBox { Text = "Monitor Field", Dock = DockStyle.Bottom, Height = 128, ForeColor = Color.Gray };
-        _fieldPad.Dock = DockStyle.Fill;
-        fieldBox.Controls.Add(_fieldPad);
+        var pads = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 2, 4, 2) };
+        _fieldPad.Dock = DockStyle.None;
+        pads.Controls.Add(_fieldPad);
+        pads.Controls.Add(_spatialPad);
+        fieldBox.Controls.Add(pads);
         evGroup.Controls.Add(fieldBox);
         centre.Controls.Add(evGroup, 0, 0);
         _canvas.Dock = DockStyle.Fill;
@@ -276,6 +284,14 @@ public partial class Form1 : Form
             _status.Text = $"Field: balance {b:+0.00;-0.00}  width {w:0.00}×";
         };
         _fieldPad.FieldReset += () => _status.Text = "Field reset — centre";
+        _spatialPad.SpatialChanged += (az, el, dist, engaged) =>
+        {
+            _spAz = az; _spEl = el; _spDist = dist; _spEngaged = engaged;
+            ApplyBinauralParams();
+            _status.Text = engaged
+                ? $"Binaural: az {az:+0;-0;0}° el {el:+0;-0;0}° d {dist:0.0}m — point-source monitor"
+                : "Binaural off — stereo monitor";
+        };
         strip.Controls.Add(new Label
         {
             Text = "shuttle: hold J/L (Shift = extreme), K pause",
@@ -726,7 +742,7 @@ public partial class Form1 : Form
         try
         {
             var p = EnsurePlayer();
-            await p.PlayAsync(path, new IAudioNode[] { _fieldNode });
+            await p.PlayAsync(path, MonitorNodes());
             p.PlaybackCompleted += (_, _) => BeginInvoke(() => { _playButton.Text = "Play"; });
         }
         catch (Exception ex) { _status.Text = $"Playback failed: {ex.Message}"; }
@@ -764,9 +780,30 @@ public partial class Form1 : Form
         try
         {
             var p = EnsurePlayer();
-            await p.PlayAsync(path, new IAudioNode[] { _fieldNode });
+            await p.PlayAsync(path, MonitorNodes());
         }
         catch (Exception ex) { _status.Text = $"Playback failed: {ex.Message}"; }
+    }
+
+    // ================= monitor field =================
+    private void ApplyBinauralParams()
+    {
+        _binaural.Enabled = _spEngaged;
+        if (_spEngaged)
+        {
+            _binaural.AzimuthDeg = _spAz;
+            _binaural.ElevationDeg = _spEl;
+            _binaural.DistanceM = _spDist;
+        }
+    }
+
+    private IAudioNode[] MonitorNodes()
+    {
+        int rate = _exhibit?.SampleRate ?? 48000;
+        if (_binaural.SampleRate != rate)
+            _binaural = new BinauralPannerNode(rate, 2) { Enabled = false };
+        ApplyBinauralParams();
+        return new IAudioNode[] { _fieldNode, _binaural };
     }
 
     // ================= dosimeter =================
