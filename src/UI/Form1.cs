@@ -97,6 +97,11 @@ public partial class Form1 : Form
     private long _doseCount;
     private double _dosePeak = -120;
     private long _doseUiTick;
+    private long _lastLevelTick;
+    private double _dosePct;          // NIOSH-style % dose (100 = 8h @ 85 dB)
+    private double _hpOffset = 100.0; // dBFS -> est. dB SPL calibration
+    private bool _fatigueWarned;
+    private readonly ComboBox _hpProfile = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
     private bool _shuttleActive;
     private bool _subBusy;
     private int _subDivision = 1;
@@ -309,11 +314,28 @@ public partial class Form1 : Form
         });
         _taskPreset.SelectedIndex = 0;
         _taskPreset.SelectedIndexChanged += (_, _) => ApplyTaskPreset(_taskPreset.SelectedIndex);
+        _hpProfile.Items.AddRange(new object[]
+        {
+            "HP: Reference (100)",
+            "HP: Sensitive IEM (106)",
+            "HP: Planar (96)",
+            "HP: Unknown (104)",
+        });
+        _hpProfile.SelectedIndex = 0;
+        _hpProfile.SelectedIndexChanged += (_, _) =>
+        {
+            var s = _hpProfile.SelectedItem?.ToString() ?? "";
+            int open = s.IndexOf('(');
+            if (open > 0 && int.TryParse(s[(open + 1)..].TrimEnd(')'), out int off))
+                _hpOffset = off;
+            UpdateDoseUi();
+        };
         strip.Controls.Add(new Label { Text = "Task", AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(10, 6, 0, 0) });
         strip.Controls.Add(_taskPreset);
+        strip.Controls.Add(_hpProfile);
         strip.Controls.Add(new Label
         {
-            Text = "shuttle: hold J/L (Shift = extreme), K pause",
+            Text = "shuttle: hold J/L (Shift = 0.25×/4×, Ctrl = 0.05×/8× varispeed), K pause",
             AutoSize = true, ForeColor = Color.FromArgb(110, 120, 135), Padding = new Padding(10, 6, 0, 0),
         });
         return strip;
@@ -870,13 +892,23 @@ public partial class Form1 : Form
     // ================= dosimeter =================
     private void OnOutputLevel(float db)
     {
+        long now = Environment.TickCount64;
         lock (_doseGate)
         {
             _doseEnergy += Math.Pow(10.0, db / 10.0);
             _doseCount++;
             if (db > _dosePeak) _dosePeak = db;
+
+            // NIOSH-style dose: % of allowable exposure, 3 dB exchange,
+            // 100% = 8 h at 85 dB SPL (estimated via headphone profile).
+            if (_lastLevelTick != 0)
+            {
+                double dt = (now - _lastLevelTick) / 1000.0;
+                double spl = db + _hpOffset;
+                _dosePct += dt * Math.Pow(2.0, (spl - 85.0) / 3.0) / 28800.0;
+            }
+            _lastLevelTick = now;
         }
-        long now = Environment.TickCount64;
         if (now - _doseUiTick < 200) return;
         _doseUiTick = now;
         try { BeginInvoke(UpdateDoseUi); } catch { }
@@ -884,20 +916,35 @@ public partial class Form1 : Form
 
     private void ResetDose()
     {
-        lock (_doseGate) { _doseEnergy = 0; _doseCount = 0; _dosePeak = -120; }
+        lock (_doseGate)
+        {
+            _doseEnergy = 0; _doseCount = 0; _dosePeak = -120;
+            _dosePct = 0; _lastLevelTick = 0; _fatigueWarned = false;
+        }
         UpdateDoseUi();
     }
 
     private void UpdateDoseUi()
     {
-        double laeq, peak;
+        double laeq, peak, pct;
         lock (_doseGate)
         {
             laeq = _doseCount > 0 ? 10.0 * Math.Log10(_doseEnergy / _doseCount) : -120.0;
             peak = _dosePeak;
+            pct = _dosePct;
         }
-        _doseLabel.Text = $"LAeq {laeq:F1} · pk {peak:F1} dB";
-        int lvl = (int)Math.Clamp((laeq + 60.0) / 60.0 * 100.0, 0, 100);
+        double spl = laeq + _hpOffset;
+        double pkSpl = peak + _hpOffset;
+        _doseLabel.Text = $"~{spl:F0} dB SPL · LAeq {laeq:F1} · pk {pkSpl:F0} · dose {pct:F0}%";
+        _doseLabel.ForeColor = pct >= 100 ? Color.FromArgb(255, 110, 90)
+                            : pct >= 50 ? Color.FromArgb(255, 200, 90)
+                            : Color.FromArgb(150, 160, 175);
+        if (pct >= 100 && _doseCount > 0 && !_fatigueWarned)
+        {
+            _fatigueWarned = true;
+            _status.Text = "FATIGUE RISK — estimated NIOSH dose ≥100%. Take a break before trusting what you hear.";
+        }
+        int lvl = (int)Math.Clamp((spl - 40.0) / 80.0 * 100.0, 0, 100);
         if (_doseBar.Value != lvl) _doseBar.Value = lvl;
     }
 
@@ -906,18 +953,22 @@ public partial class Form1 : Form
     {
         if (_player is { IsPlaying: true, IsPaused: false })
         {
+            // spec range 0.05x–4x: pitch-preserved inside the WSOLA window
+            // (0.25–4x); beyond it falls back to varispeed so ultra-slow
+            // scrub behaves like a slowing tape reel (pitch bends).
             float? rate = e.KeyCode switch
             {
-                Keys.L => e.Shift ? 4f : 2f,
-                Keys.J => e.Shift ? 0.25f : 0.5f,
+                Keys.L => e.Control ? 8f : e.Shift ? 4f : 2f,
+                Keys.J => e.Control ? 0.05f : e.Shift ? 0.25f : 0.5f,
                 _ => null,
             };
             if (rate is { } r)
             {
+                bool preserve = r is >= 0.25f and <= 4f;
                 _player.PlaybackRate = r;
-                _player.PitchPreserve = true;
+                _player.PitchPreserve = preserve;
                 _shuttleActive = true;
-                _status.Text = $"Shuttle {(r < 1 ? "slow" : "fast")} {r}× pitch-preserved — release J/L for 1×";
+                _status.Text = $"Shuttle {(r < 1 ? "slow" : "fast")} {r}× {(preserve ? "pitch-preserved" : "varispeed — pitch bends")}";
                 e.Handled = true;
             }
             else if (e.KeyCode == Keys.K)
