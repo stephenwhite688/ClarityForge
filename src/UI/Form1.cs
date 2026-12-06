@@ -272,6 +272,9 @@ public partial class Form1 : Form
         var auditPin = new Button { Text = "Audit log", AutoSize = true };
         auditPin.Click += (_, _) => _inspector.SelectedIndex = 1;
         opts.Controls.Add(auditPin);
+        var ierButton = new Button { Text = "IER score", AutoSize = true };
+        ierButton.Click += (_, _) => CompareBlindLogs(true);
+        opts.Controls.Add(ierButton);
         _blindButton.Click += (_, _) => ToggleBlind();
         opts.Controls.Add(_blindButton);
         bar.Controls.Add(opts, 7, 0);
@@ -588,6 +591,62 @@ public partial class Form1 : Form
         _inspector.AppendAudit($"blind session closed — stream map revealed: " +
             $"STREAM {after} = after-chain, STREAM {before} = before/pristine");
         _status.Text = "Curtain lifted — blind log sealed to audit trail";
+        CompareBlindLogs(false);   // auto-score when a second examiner's log exists
+    }
+
+    // ================= inter-examiner reliability =================
+    // Compares the two most recent blind logs for the loaded exhibit:
+    // lexical overlap (Jaccard) of the terms each examiner wrote they
+    // heard. Crude but objective and court-explicable.
+    private void CompareBlindLogs(bool showDialog)
+    {
+        if (_exhibit is null) return;
+        try
+        {
+            string dir = Path.Combine(Path.GetDirectoryName(_exhibit.SourcePath)!, ".clarityforge");
+            if (!Directory.Exists(dir)) return;
+            var files = Directory.GetFiles(dir, "blind-*.txt").OrderBy(f => f).ToArray();
+            if (files.Length < 2)
+            {
+                if (showDialog)
+                    _status.Text = "IER: need at least two blind logs for this exhibit";
+                return;
+            }
+            var a = ExtractTerms(File.ReadAllText(files[^2]));
+            var b = ExtractTerms(File.ReadAllText(files[^1]));
+            if (a.Count == 0 || b.Count == 0)
+            {
+                if (showDialog) _status.Text = "IER: blind logs contain no comparable terms";
+                return;
+            }
+            int shared = a.Intersect(b).Count();
+            int union = a.Union(b).Count();
+            double jaccard = union > 0 ? (double)shared / union : 0;
+            string score = $"IER {jaccard * 100:F0}% ({shared} shared terms)";
+            _inspector.AppendAudit($"inter-examiner reliability: {score} — " +
+                $"{Path.GetFileName(files[^2])} vs {Path.GetFileName(files[^1])}");
+            _status.Text = $"Inter-examiner reliability {score}";
+            if (showDialog)
+                MessageBox.Show(this,
+                    $"Inter-examiner agreement (lexical overlap of blind logs):\n\n" +
+                    $"  {score}\n\n" +
+                    $"Log A: {Path.GetFileName(files[^2])} ({a.Count} terms)\n" +
+                    $"Log B: {Path.GetFileName(files[^1])} ({b.Count} terms)\n\n" +
+                    $"Shared terms: {string.Join(", ", a.Intersect(b).OrderBy(t => t).Take(20))}",
+                    "Inter-Examiner Reliability", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex) { _inspector.AppendAudit($"IER comparison failed: {ex.Message}"); }
+    }
+
+    private static HashSet<string> ExtractTerms(string text)
+    {
+        var terms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (System.Text.RegularExpressions.Match m in
+                 System.Text.RegularExpressions.Regex.Matches(text, "[A-Za-z]{3,}"))
+            terms.Add(m.Value.ToLowerInvariant());
+        // drop boilerplate words common to every log header
+        terms.ExceptWith(new[] { "clarityforge", "blind", "listening", "log", "opened", "closed", "local", "stream", "map", "after", "chain", "before", "pristine", "the", "and", "for", "with", "that", "this", "heard", "hear" });
+        return terms;
     }
 
     private void LoadChainDefaults()
