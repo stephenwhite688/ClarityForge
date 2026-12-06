@@ -13,6 +13,7 @@ using ClarityForge.UI.Audio;
 using ClarityForge.UI.Controls;
 using ClarityForge.UI.Panels;
 using AudioForge.Analysis;
+using AudioForge.Core;
 using AudioForge.Engine;
 
 namespace ClarityForge.UI;
@@ -99,6 +100,8 @@ public partial class Form1 : Form
     private bool _subBusy;
     private int _subDivision = 1;
     private EnfReport? _enfReport;
+    private readonly StereoFieldNode _fieldNode = new();
+    private readonly FieldPad _fieldPad = new();
 
     private static readonly (string Key, string Title)[] ChainDefs =
     {
@@ -152,6 +155,10 @@ public partial class Form1 : Form
         var evGroup = new GroupBox { Text = "Evidence Vault", Dock = DockStyle.Fill, ForeColor = Color.Gray };
         evGroup.Controls.Add(_evidenceInfo);
         evGroup.Controls.Add(_loadButton);
+        var fieldBox = new GroupBox { Text = "Monitor Field", Dock = DockStyle.Bottom, Height = 128, ForeColor = Color.Gray };
+        _fieldPad.Dock = DockStyle.Fill;
+        fieldBox.Controls.Add(_fieldPad);
+        evGroup.Controls.Add(fieldBox);
         centre.Controls.Add(evGroup, 0, 0);
         _canvas.Dock = DockStyle.Fill;
         centre.Controls.Add(_canvas, 1, 0);
@@ -262,6 +269,13 @@ public partial class Form1 : Form
         });
         _subButton.Click += SubClicked;
         strip.Controls.Add(_subButton);
+        _fieldPad.FieldChanged += (b, w) =>
+        {
+            _fieldNode.Balance = b;
+            _fieldNode.Width = w;
+            _status.Text = $"Field: balance {b:+0.00;-0.00}  width {w:0.00}×";
+        };
+        _fieldPad.FieldReset += () => _status.Text = "Field reset — centre";
         strip.Controls.Add(new Label
         {
             Text = "shuttle: hold J/L (Shift = extreme), K pause",
@@ -712,7 +726,7 @@ public partial class Form1 : Form
         try
         {
             var p = EnsurePlayer();
-            await p.PlayAsync(path);
+            await p.PlayAsync(path, new IAudioNode[] { _fieldNode });
             p.PlaybackCompleted += (_, _) => BeginInvoke(() => { _playButton.Text = "Play"; });
         }
         catch (Exception ex) { _status.Text = $"Playback failed: {ex.Message}"; }
@@ -750,7 +764,7 @@ public partial class Form1 : Form
         try
         {
             var p = EnsurePlayer();
-            await p.PlayAsync(path);
+            await p.PlayAsync(path, new IAudioNode[] { _fieldNode });
         }
         catch (Exception ex) { _status.Text = $"Playback failed: {ex.Message}"; }
     }
