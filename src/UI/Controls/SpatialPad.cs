@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -20,6 +21,10 @@ public sealed class SpatialPad : Control
     private bool _dragging;
     private bool _engaged;
     private float _azimuth, _elevation, _distanceM = 1f;
+
+    /// <summary>Optional caption drawn above the pad (e.g. "SRC A").</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public string Title { get; set; } = "";
 
     public SpatialPad()
     {
@@ -111,6 +116,10 @@ public sealed class SpatialPad : Control
         // quarter ticks
         g.DrawLine(axis, r.Left + r.Width / 4, cy - 4, r.Left + r.Width / 4, cy + 4);
         g.DrawLine(axis, r.Right - r.Width / 4, cy - 4, r.Right - r.Width / 4, cy + 4);
+
+        if (!string.IsNullOrEmpty(Title))
+            TextRenderer.DrawText(g, Title, new Font(Font.FontFamily, 7f, FontStyle.Bold),
+                new Point(r.Left, 1), Color.FromArgb(150, 170, 200));
 
         using var f = new Font(Font.FontFamily, 7f);
         // +90 azimuth = source LEFT -> drawn on pad's left quarter

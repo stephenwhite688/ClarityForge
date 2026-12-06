@@ -14,7 +14,6 @@ using ClarityForge.UI.Controls;
 using ClarityForge.UI.Panels;
 using AudioForge.Analysis;
 using AudioForge.Core;
-using AudioForge.DSP.Spatial;
 using AudioForge.Engine;
 
 namespace ClarityForge.UI;
@@ -109,10 +108,11 @@ public partial class Form1 : Form
     private EnfReport? _enfReport;
     private readonly StereoFieldNode _fieldNode = new();
     private readonly FieldPad _fieldPad = new();
-    private BinauralPannerNode _binaural = new(48000, 2) { Enabled = false };
-    private readonly SpatialPad _spatialPad = new();
-    private float _spAz, _spEl, _spDist = 1f;
-    private bool _spEngaged;
+    private DualBinauralNode _dualNode = new(48000, 2) { SourceAEnabled = false, SourceBEnabled = false };
+    private readonly SpatialPad _padA = new() { Title = "SRC A (L)" };
+    private readonly SpatialPad _padB = new() { Title = "SRC B (R)" };
+    private float _dAzA = 30f, _dElA, _dDistA = 1f, _dAzB = -30f, _dElB, _dDistB = 1f;
+    private bool _dEngA, _dEngB;
     private TableLayoutPanel? _root, _centre;
     private Control? _evGroup, _fieldBox;
     private readonly Dictionary<Control, PopOutState> _popouts = new();
@@ -175,12 +175,13 @@ public partial class Form1 : Form
         _evGroup = evGroup;
         evGroup.Controls.Add(_evidenceInfo);
         evGroup.Controls.Add(_loadButton);
-        var fieldBox = new GroupBox { Text = "Monitor Field", Dock = DockStyle.Bottom, Height = 128, ForeColor = Color.Gray };
+        var fieldBox = new GroupBox { Text = "Monitor Field", Dock = DockStyle.Bottom, Height = 240, ForeColor = Color.Gray };
         _fieldBox = fieldBox;
-        var pads = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 2, 4, 2) };
+        var pads = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Padding = new Padding(4, 2, 4, 2) };
         _fieldPad.Dock = DockStyle.None;
         pads.Controls.Add(_fieldPad);
-        pads.Controls.Add(_spatialPad);
+        pads.Controls.Add(_padA);
+        pads.Controls.Add(_padB);
         fieldBox.Controls.Add(pads);
         evGroup.Controls.Add(fieldBox);
         centre.Controls.Add(evGroup, 0, 0);
@@ -308,13 +309,15 @@ public partial class Form1 : Form
             _status.Text = $"Field: balance {b:+0.00;-0.00}  width {w:0.00}×";
         };
         _fieldPad.FieldReset += () => _status.Text = "Field reset — centre";
-        _spatialPad.SpatialChanged += (az, el, dist, engaged) =>
+        _padA.SpatialChanged += (az, el, dist, engaged) =>
         {
-            _spAz = az; _spEl = el; _spDist = dist; _spEngaged = engaged;
+            _dAzA = az; _dElA = el; _dDistA = dist; _dEngA = engaged;
             ApplyBinauralParams();
-            _status.Text = engaged
-                ? $"Binaural: az {az:+0;-0;0}° el {el:+0;-0;0}° d {dist:0.0}m — point-source monitor"
-                : "Binaural off — stereo monitor";
+        };
+        _padB.SpatialChanged += (az, el, dist, engaged) =>
+        {
+            _dAzB = az; _dElB = el; _dDistB = dist; _dEngB = engaged;
+            ApplyBinauralParams();
         };
         _taskPreset.Items.AddRange(new object[]
         {
@@ -900,22 +903,25 @@ public partial class Form1 : Form
     // ================= monitor field =================
     private void ApplyBinauralParams()
     {
-        _binaural.Enabled = _spEngaged;
-        if (_spEngaged)
-        {
-            _binaural.AzimuthDeg = _spAz;
-            _binaural.ElevationDeg = _spEl;
-            _binaural.DistanceM = _spDist;
-        }
+        _dualNode.SetSourceA(_dAzA, _dElA, _dDistA);
+        _dualNode.SetSourceB(_dAzB, _dElB, _dDistB);
+        _dualNode.SourceAEnabled = _dEngA;
+        _dualNode.SourceBEnabled = _dEngB;
+        _status.Text = _dEngA || _dEngB
+            ? $"Binaural dual-source: A {(_dEngA ? $"az {_dAzA:+0;-0;0}°" : "off")} · " +
+              $"B {(_dEngB ? $"az {_dAzB:+0;-0;0}°" : "off")} — L/R channels spatialised"
+            : "Binaural off — stereo monitor";
     }
 
     private IAudioNode[] MonitorNodes()
     {
         int rate = _exhibit?.SampleRate ?? 48000;
-        if (_binaural.SampleRate != rate)
-            _binaural = new BinauralPannerNode(rate, 2) { Enabled = false };
-        ApplyBinauralParams();
-        return new IAudioNode[] { _fieldNode, _binaural };
+        if (_dualNode.SampleRate != rate)
+        {
+            _dualNode = new DualBinauralNode(rate, 2);
+            ApplyBinauralParams();
+        }
+        return new IAudioNode[] { _fieldNode, _dualNode };
     }
 
     // ================= tear-off docks =================

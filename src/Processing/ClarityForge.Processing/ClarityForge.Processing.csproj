@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.DSP\AudioForge.DSP.csproj" />
+    <ProjectReference Include="..\..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.DSP.Spatial\AudioForge.DSP.Spatial.csproj" />
     <ProjectReference Include="..\..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.IO.Codecs\AudioForge.IO.Codecs.csproj" />
     <ProjectReference Include="..\..\AudioForge.SoundEngine\src\Sound Engine\AudioForge.Analysis\AudioForge.Analysis.csproj" />
   </ItemGroup>
