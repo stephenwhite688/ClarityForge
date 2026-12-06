@@ -22,7 +22,8 @@ public sealed class SpectralCanvas : Control
         public List<PointF> Lasso = new();   // display-space polygon
     }
 
-    public enum CanvasAction { Attenuate, NoisePrint, Inspect, CombAtten, CombBoost }
+    public enum CanvasAction { Attenuate, NoisePrint, Inspect, CombAtten, CombBoost,
+        Reverse, Delete, Interpolate, CopyPatch, PastePatch, FindSimilar, Solo }
 
     public event Action<double>? SeekRequested;
     public event Action<SelectionInfo, CanvasAction>? ActionRequested;
@@ -621,12 +622,19 @@ public sealed class SpectralCanvas : Control
         if (_hud == null)
         {
             _hud = new Panel { BackColor = Color.FromArgb(24, 26, 32), Padding = new Padding(4), AutoSize = true };
-            var flow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight };
+            var flow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true };
             foreach (var (label, action) in new (string, CanvasAction)[]
             {
                 ("Attenuate", CanvasAction.Attenuate),
                 ("Noise Print", CanvasAction.NoisePrint),
                 ("Inspect", CanvasAction.Inspect),
+                ("Interp", CanvasAction.Interpolate),
+                ("Rev", CanvasAction.Reverse),
+                ("Del", CanvasAction.Delete),
+                ("Copy", CanvasAction.CopyPatch),
+                ("Patch", CanvasAction.PastePatch),
+                ("FindSim", CanvasAction.FindSimilar),
+                ("Solo", CanvasAction.Solo),
             })
             {
                 var b = new Button { Text = label, AutoSize = true, Margin = new Padding(2), FlatStyle = FlatStyle.Flat, ForeColor = Color.Gainsboro };

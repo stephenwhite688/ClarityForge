@@ -305,6 +305,40 @@ public sealed class Exhibit : IDisposable
         }
     }
 
+    /// <summary>Reverses the time region [startSec, endSec) in place with
+    /// ~10 ms raised-cosine edge blends against the original orientation
+    /// so the joins don't click. Marks the exhibit dirty.</summary>
+    public void ApplyReverseRegion(double startSec, double endSec)
+    {
+        int sr = SampleRate;
+        int s = Math.Clamp((int)(startSec * sr), 0, (int)TotalFrames);
+        int e = Math.Clamp((int)(endSec * sr), s + 2, (int)TotalFrames);
+        int len = e - s;
+        if (len < 4) return;
+        int edge = Math.Min(len / 4, sr / 100);   // ≤10 ms
+        int ch = Channels;
+        var tmp = new float[len * ch];
+        for (int i = 0; i < len; i++)
+            for (int c = 0; c < ch; c++)
+                tmp[i * ch + c] = Samples[(e - 1 - i) * ch + c];
+        for (int i = 0; i < len; i++)
+        {
+            double wIn = i < edge ? (double)i / edge : 1.0;          // fade orig→rev at start
+            double wOut = i >= len - edge ? (double)(len - 1 - i) / edge : 1.0; // fade rev→orig at end
+            double w = Math.Min(wIn, wOut);
+            for (int c = 0; c < ch; c++)
+            {
+                int idx = (s + i) * ch + c;
+                Samples[idx] = (float)(Samples[idx] * (1 - w) + tmp[i * ch + c] * w);
+            }
+        }
+        _dirty = true;
+    }
+
+    /// <summary>Deletes the region: gain to -100 dB with cosine edges.</summary>
+    public void ApplyDeleteRegion(double startSec, double endSec)
+        => ApplyGainRegion(startSec, endSec, -100.0);
+
     /// <summary>Writes the current buffer to the working-copy WAV (next to
     /// the output dir is the caller's problem — we use a temp-adjacent path
     /// under the source's directory).</summary>

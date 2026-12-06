@@ -106,6 +106,8 @@ public partial class Form1 : Form
     private bool _subBusy;
     private int _subDivision = 1;
     private EnfReport? _enfReport;
+    private SpectralPatch? _specPatch;
+    private (double S, double E)? _soloSel;
     private readonly StereoFieldNode _fieldNode = new();
     private readonly FieldPad _fieldPad = new();
     private DualBinauralNode _dualNode = new(48000, 2) { SourceAEnabled = false, SourceBEnabled = false };
@@ -1324,6 +1326,12 @@ public partial class Form1 : Form
         _positionLabel.Text = $"{pos:mm\\:ss\\.f} / {dur:mm\\:ss}";
         if (_exhibit != null) { _canvas.SetPlayhead(pos.TotalSeconds); _lanes.SetPlayhead(pos.TotalSeconds); }
         _inspector.Vowel.SetPlayhead(pos.TotalSeconds);
+        if (_soloSel is { } solo && _player.IsPlaying)
+        {
+            double p = pos.TotalSeconds;
+            if (p >= solo.E || p < solo.S - 0.25)
+                _player.TrySeek(TimeSpan.FromSeconds(solo.S));
+        }
     }
 
     // ================= canvas actions =================
@@ -1376,6 +1384,70 @@ public partial class Form1 : Form
                     _status.Text = $"Noise print saved: {outPath}";
                 }
                 catch (Exception ex) { _status.Text = $"Noise print failed: {ex.Message}"; }
+                break;
+            case SpectralCanvas.CanvasAction.Reverse:
+                _exhibit.ApplyReverseRegion(info.StartSec, info.EndSec);
+                _inspector.AppendAudit($"spectral reverse {info.StartSec:F2}-{info.EndSec:F2}s");
+                _status.Text = "Region reversed — flushing working copy…";
+                await FlushWorkingCopy();
+                _ = RefreshSpectrogramAsync();
+                break;
+            case SpectralCanvas.CanvasAction.Delete:
+                _exhibit.ApplyDeleteRegion(info.StartSec, info.EndSec);
+                _inspector.AppendAudit($"spectral delete {info.StartSec:F2}-{info.EndSec:F2}s");
+                _status.Text = "Region deleted (-100 dB) — flushing working copy…";
+                await FlushWorkingCopy();
+                _ = RefreshSpectrogramAsync();
+                break;
+            case SpectralCanvas.CanvasAction.Interpolate:
+                await Task.Run(() => SpectralRegionTool.Interpolate(_exhibit.Samples,
+                    _exhibit.Channels, _exhibit.SampleRate,
+                    info.StartSec, info.EndSec, info.FreqLowHz, info.FreqHighHz));
+                _inspector.AppendAudit($"spectral interpolate {info.StartSec:F2}-{info.EndSec:F2}s " +
+                    $"{info.FreqLowHz:F0}-{info.FreqHighHz:F0}Hz");
+                _status.Text = "Selection interpolated from neighbours — flushing working copy…";
+                await FlushWorkingCopy();
+                _ = RefreshSpectrogramAsync();
+                break;
+            case SpectralCanvas.CanvasAction.CopyPatch:
+                _specPatch = await Task.Run(() => SpectralRegionTool.CapturePatch(
+                    _exhibit.Samples, _exhibit.Channels, _exhibit.SampleRate,
+                    info.StartSec, info.EndSec, info.FreqLowHz, info.FreqHighHz));
+                _inspector.AppendAudit($"spectral patch captured {info.StartSec:F2}-{info.EndSec:F2}s " +
+                    $"{info.FreqLowHz:F0}-{info.FreqHighHz:F0}Hz ({_specPatch.Frames} frames)");
+                _status.Text = $"Patch captured ({info.EndSec - info.StartSec:F2}s) — select target, Patch";
+                break;
+            case SpectralCanvas.CanvasAction.PastePatch:
+                if (_specPatch is null) { _status.Text = "No patch captured — Copy a selection first"; break; }
+                await Task.Run(() => SpectralRegionTool.ApplyPatch(_exhibit.Samples,
+                    _exhibit.Channels, _exhibit.SampleRate, _specPatch,
+                    info.StartSec, info.EndSec, info.FreqLowHz, info.FreqHighHz));
+                _inspector.AppendAudit($"spectral patch applied {info.StartSec:F2}-{info.EndSec:F2}s " +
+                    $"{info.FreqLowHz:F0}-{info.FreqHighHz:F0}Hz");
+                _status.Text = "Patch applied — flushing working copy…";
+                await FlushWorkingCopy();
+                _ = RefreshSpectrogramAsync();
+                break;
+            case SpectralCanvas.CanvasAction.FindSimilar:
+                var specRef = _specBefore ?? _specAfter;
+                if (specRef is null) { _status.Text = "Run the chain or load spectrogram first"; break; }
+                var matches = await Task.Run(() => SpectralMatcher.FindMatches(specRef,
+                    info.StartSec, info.EndSec, info.FreqLowHz, info.FreqHighHz));
+                _canvas.ClearMarkers();
+                foreach (var m in matches)
+                    _canvas.AddMarker(m.Seconds, $"≈{m.Score:F2}", Color.FromArgb(255, 200, 90));
+                _inspector.AppendAudit($"find-similar: {matches.Count} matches ≥0.70 for " +
+                    $"{info.StartSec:F2}-{info.EndSec:F2}s");
+                _status.Text = $"Find-similar: {matches.Count} candidate matches marked";
+                break;
+            case SpectralCanvas.CanvasAction.Solo:
+                _soloSel = _soloSel is null ? (info.StartSec, info.EndSec) : null;
+                _inspector.AppendAudit(_soloSel is null ? "solo cleared" :
+                    $"solo region {info.StartSec:F2}-{info.EndSec:F2}s");
+                _status.Text = _soloSel is { } s
+                    ? $"SOLO {s.S:F2}-{s.E:F2}s looped — Solo again to clear"
+                    : "Solo cleared";
+                if (_soloSel is { } ss) _player?.TrySeek(TimeSpan.FromSeconds(ss.S));
                 break;
             case SpectralCanvas.CanvasAction.Inspect:
                 double rms = RegionRms(info);
