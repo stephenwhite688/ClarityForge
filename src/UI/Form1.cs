@@ -248,9 +248,9 @@ public partial class Form1 : Form
         var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2 };
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 205));  // badge + Case ID
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));    // Case ID moved next to badge
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
@@ -259,7 +259,21 @@ public partial class Form1 : Form
 
         var badge = new Label { Text = "■", ForeColor = Color.FromArgb(80, 200, 120), AutoSize = true, Font = new Font("Segoe UI", 12f) };
         badge.Text = "●";
-        bar.Controls.Add(badge, 0, 0);
+        // badge + Case ID share the left column
+        var idPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false, Padding = new Padding(4, 12, 4, 0),
+        };
+        idPanel.Controls.Add(badge);
+        idPanel.Controls.Add(new Label
+        {
+            Text = "Case", AutoSize = true, ForeColor = Color.Gray,
+            Font = new Font("Segoe UI", 7.5f), Padding = new Padding(6, 5, 2, 0),
+        });
+        _caseId.Width = 100;
+        idPanel.Controls.Add(_caseId);
+        bar.Controls.Add(idPanel, 0, 0);
 
         var namePanel = new FlowLayoutPanel
         {
@@ -270,7 +284,6 @@ public partial class Form1 : Form
         namePanel.Controls.Add(_hashBadge);
         bar.Controls.Add(namePanel, 1, 0);
 
-        AddLabeled(bar, "Case ID", _caseId, 2);
         AddLabeled(bar, "Examiner", _examiner, 3);
 
         var togglePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 8, 4, 0) };
