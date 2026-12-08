@@ -1659,6 +1659,17 @@ public partial class Form1 : Form
     // ================= canvas actions =================
     private async void OnCanvasAction(SpectralCanvas.SelectionInfo info, SpectralCanvas.CanvasAction action)
     {
+        // async void — an unhandled throw here kills the whole app
+        try { await OnCanvasActionCore(info, action); }
+        catch (Exception ex)
+        {
+            _status.Text = $"Canvas action failed: {ex.Message}";
+            _inspector.AppendAudit($"canvas action error ({action}): {ex}");
+        }
+    }
+
+    private async Task OnCanvasActionCore(SpectralCanvas.SelectionInfo info, SpectralCanvas.CanvasAction action)
+    {
         if (_exhibit == null) return;
         if (_masterMode)
         {
