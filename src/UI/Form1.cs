@@ -514,6 +514,7 @@ public partial class Form1 : Form
         _stopButton.Click += (_, _) =>
         {
             _player?.Stop(); _monitorOverride = null;
+            _playButton.Text = "Play";
             _subDivision = 1; _subButton.Text = "Sub ÷1";
         };
         _deltaButton.Click += DeltaClicked;
@@ -523,7 +524,10 @@ public partial class Form1 : Form
             _status.Text = _masterMode
                 ? "MASTER mode — read-only monitoring of pristine evidence"
                 : "WORKING mode — edits enabled";
-            if (_exhibit != null) PlayMonitor();
+            // only swap the monitor source if something is actually playing —
+            // toggling MASTER must never START playback on its own
+            if (_exhibit != null && _player is { IsPlaying: true })
+                PlayMonitor(_player.Position.TotalSeconds);
         };
         _canvas.SeekRequested += sec => _player?.TrySeek(TimeSpan.FromSeconds(sec));
         _inspector.Transcript.SeekRequested += sec =>
@@ -972,7 +976,7 @@ public partial class Form1 : Form
         return _player;
     }
 
-    private async void PlayMonitor()
+    private async void PlayMonitor(double startSec = 0)
     {
         var path = MonitorPath();
         if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
@@ -981,9 +985,14 @@ public partial class Form1 : Form
         {
             var p = EnsurePlayer();
             await p.PlayAsync(path, MonitorNodes());
+            if (startSec > 0.05) p.TrySeek(TimeSpan.FromSeconds(startSec));
             p.PlaybackCompleted += (_, _) => BeginInvoke(() => { _playButton.Text = "Play"; });
         }
-        catch (Exception ex) { _status.Text = $"Playback failed: {ex.Message}"; }
+        catch (Exception ex)
+        {
+            _status.Text = $"Playback failed: {ex.Message}";
+            _playButton.Text = "Play";
+        }
     }
 
     private void PlayClicked(object? s, EventArgs e)
