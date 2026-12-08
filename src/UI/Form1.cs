@@ -1340,6 +1340,25 @@ public partial class Form1 : Form
                 _exhibit.Samples, _exhibit.Channels, _exhibit.SampleRate,
                 progress: prog);
 
+            // speaker attribution: voiceprint per transcript segment, clustered
+            List<SpeakerAttribution.AttributedSegment>? attributed = null;
+            try
+            {
+                attributed = await Task.Run(() =>
+                {
+                    var attr = SpeakerAttribution.Attribute(result.Segments,
+                        _exhibit.Samples, _exhibit.Channels, _exhibit.SampleRate);
+                    int nSpk = attr.Select(a => a.Speaker).Where(s => s is not null)
+                        .Distinct().Count();
+                    _status.Text = $"Speakers: {nSpk} voice(s) — attributing…";
+                    return attr;
+                });
+            }
+            catch (Exception sex)
+            {
+                _inspector.AppendAudit($"speaker attribution skipped: {sex.Message}");
+            }
+
             // forensic outputs beside the source exhibit
             string dir = Path.GetDirectoryName(_exhibit.SourcePath)
                 ?? Directory.GetCurrentDirectory();
@@ -1350,8 +1369,13 @@ public partial class Form1 : Form
             var sb = new StringBuilder();
             sb.AppendLine($"# ClarityForge transcript — {result.ModelName} ({result.Language})");
             sb.AppendLine($"# source: {_exhibit.FileName}  sr={result.SourceSampleRate}Hz  dur={result.DurationSec:F2}s");
-            foreach (var seg in result.Segments)
-                sb.AppendLine($"[{seg.StartSec,8:F2} - {seg.EndSec,8:F2}] {seg.Text}");
+            for (int i = 0; i < result.Segments.Count; i++)
+            {
+                var seg = result.Segments[i];
+                var who = attributed is { } a && i < a.Count && a[i].Speaker is { } sp
+                    ? $"[{sp}] " : "";
+                sb.AppendLine($"{who}[{seg.StartSec,8:F2} - {seg.EndSec,8:F2}] {seg.Text}");
+            }
             await File.WriteAllTextAsync(txtPath, sb.ToString());
             await File.WriteAllTextAsync(jsonPath,
                 System.Text.Json.JsonSerializer.Serialize(new
@@ -1360,8 +1384,12 @@ public partial class Form1 : Form
                     source = _exhibit.FileName,
                     sampleRate = result.SourceSampleRate,
                     durationSec = result.DurationSec,
-                    segments = result.Segments.Select(x => new
-                    { start = x.StartSec, end = x.EndSec, text = x.Text }),
+                    segments = result.Segments.Select((x, i) => new
+                    {
+                        start = x.StartSec, end = x.EndSec, text = x.Text,
+                        speaker = attributed is { } a && i < a.Count ? a[i].Speaker : null,
+                        confidence = attributed is { } a2 && i < a2.Count ? a2[i].Confidence : 0,
+                    }),
                     words = result.Words.Select(x => new
                     { start = x.StartSec, end = x.EndSec, text = x.Text }),
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
