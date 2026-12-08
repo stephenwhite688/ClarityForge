@@ -21,7 +21,7 @@ namespace ClarityForge.Cli
         private static readonly HashSet<string> ChainNames = new(StringComparer.OrdinalIgnoreCase)
         {
             "declip", "declick", "decrackle", "dethump", "spectralrepair", "tonenotch", "dehum", "dehiss",
-            "dereverb", "voiceiso", "neuralden", "comb", "whisper", "bwext", "eqmatch", "loudness", "ambi",
+            "dereverb", "voiceiso", "neuralden", "comb", "whisper", "bwext", "eqmatch", "loudness", "ambi", "spksep",
         };
 
         private static readonly HashSet<string> ExtraNames = new(StringComparer.OrdinalIgnoreCase)
@@ -110,6 +110,7 @@ namespace ClarityForge.Cli
             ["eqmatch"] = nameof(RestorationOptions.EqMatch),
             ["loudness"] = nameof(RestorationOptions.Loudness),
             ["ambi"] = nameof(RestorationOptions.Ambisonics),
+            ["spksep"] = nameof(RestorationOptions.SpeakerSeparation),
         };
 
         /// <summary>Parses flags into a RestorationOptions.</summary>
@@ -168,6 +169,7 @@ namespace ClarityForge.Cli
                 EqMatch = On("eqmatch") ? new EqMatchProcessor() : null,
                 Loudness = On("loudness") ? new LoudnessNormalizeProcessor() : null,
                 Ambisonics = On("ambi") ? new AmbisonicsProcessor() : null,
+                SpeakerSeparation = On("spksep") ? new SpeakerSeparationProcessor() : null,
                 RunAuthenticityChecks = Extra("auth"),
                 WriteResidualBus = Extra("residual"),
                 ComputeStoi = Extra("stoi"),
@@ -183,7 +185,8 @@ namespace ClarityForge.Cli
                     {
                         "comb" => "adaptivecomb", "whisper" => "whisperboost",
                         "bwext" => "bandwidthext", "loudness" => "loudnorm",
-                        "neuralden" => "neuraldenoise", "ambi" => "ambisonics", _ => s,
+                        "neuralden" => "neuraldenoise", "ambi" => "ambisonics",
+                        "spksep" => "speakersep", _ => s,
                     })
                     .ToArray(),
             };

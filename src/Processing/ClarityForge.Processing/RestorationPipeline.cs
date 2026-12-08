@@ -219,6 +219,7 @@ public sealed class RestorationPipeline
             (_options.EqMatch, "eqmatch"),
             (_options.Loudness, "loudnorm"),
             (_options.Ambisonics, "ambisonics"),
+            (_options.SpeakerSeparation, "speakersep"),
         };
 
         if (_options.ChainOrder is { Count: > 0 } order)

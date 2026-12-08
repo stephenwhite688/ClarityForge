@@ -135,6 +135,7 @@ public partial class Form1 : Form
         ("comb", "Comb filter"), ("whisper", "Whisper boost"),
         ("bwext", "Bandwidth ext"), ("eqmatch", "EQ match"),
         ("loudness", "Loudness -23 LUFS"), ("ambi", "Ambisonics"),
+        ("spksep", "Speaker separation"),
     };
 
     private static readonly HashSet<string> DefaultChain = new(StringComparer.OrdinalIgnoreCase)
@@ -1671,6 +1672,7 @@ public partial class Form1 : Form
             EqMatch = On("eqmatch") ? new EqMatchProcessor { ReferencePath = _eqRefPath.Text.Trim() } : null,
             Loudness = On("loudness") ? new LoudnessNormalizeProcessor() : null,
             Ambisonics = On("ambi") ? new AmbisonicsProcessor() : null,
+            SpeakerSeparation = On("spksep") ? new SpeakerSeparationProcessor() : null,
             // forensic workstation: full artefact set on by default
             RunAuthenticityChecks = true,
             WriteResidualBus = true,
@@ -1708,6 +1710,7 @@ public partial class Form1 : Form
         ["eqmatch"] = nameof(RestorationOptions.EqMatch),
         ["loudness"] = nameof(RestorationOptions.Loudness),
         ["ambi"] = nameof(RestorationOptions.Ambisonics),
+        ["spksep"] = nameof(RestorationOptions.SpeakerSeparation),
     };
 
     /// <summary>UI node key → pipeline processor Id (for ChainOrder).</summary>
@@ -1721,7 +1724,7 @@ public partial class Form1 : Form
         ["comb"] = "adaptivecomb",
         ["whisper"] = "whisperboost", ["bwext"] = "bandwidthext",
         ["eqmatch"] = "eqmatch", ["loudness"] = "loudnorm",
-        ["ambi"] = "ambisonics",
+        ["ambi"] = "ambisonics", ["spksep"] = "speakersep",
     };
 
     private void ApplyParamOverrides(RestorationOptions o)

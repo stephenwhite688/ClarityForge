@@ -52,6 +52,10 @@ public sealed class RestorationOptions
     /// Requires 4-channel input.</summary>
     public AmbisonicsProcessor? Ambisonics { get; set; }
 
+    /// <summary>Neural 2-speaker separation (Conv-TasNet) settings,
+    /// or null to skip.</summary>
+    public SpeakerSeparationProcessor? SpeakerSeparation { get; set; }
+
     /// <summary>
     /// Bandwidth-extension (spectral folding) settings for band-limited
     /// sources, or null to skip.
