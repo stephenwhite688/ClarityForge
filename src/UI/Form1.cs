@@ -168,8 +168,8 @@ public partial class Form1 : Form
     {
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(6) };
         _root = root;
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));   // top bar
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));   // evidence strip
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));   // top bar (2 rows)
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));   // evidence strip (wraps)
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // centre row
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));  // node graph
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));   // status
@@ -241,15 +241,19 @@ public partial class Form1 : Form
 
     private Control BuildTopBar()
     {
-        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8 };
+        // two rows: main controls on top, options row below spanning full
+        // width — the old single row needed ~2000px and pushed buttons off-screen
+        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2 };
+        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
+        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 290));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 290));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));   // opts moved to row 2
 
         var badge = new Label { Text = "■", ForeColor = Color.FromArgb(80, 200, 120), AutoSize = true, Font = new Font("Segoe UI", 12f) };
         badge.Text = "●";
@@ -302,14 +306,15 @@ public partial class Form1 : Form
         opts.Controls.Add(ierButton);
         _blindButton.Click += (_, _) => ToggleBlind();
         opts.Controls.Add(_blindButton);
-        bar.Controls.Add(opts, 7, 0);
+        bar.Controls.Add(opts, 0, 1);
+        bar.SetColumnSpan(opts, 8);
         return bar;
     }
 
     private Control BuildEvidenceStrip()
     {
         // thin strip under top bar: working-copy status + quick stats
-        var strip = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
+        var strip = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = true };
         strip.Controls.Add(new Label
         {
             Name = "workingStatus", Text = "No working copy — pristine evidence",
