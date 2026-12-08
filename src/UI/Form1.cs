@@ -128,7 +128,7 @@ public partial class Form1 : Form
     private bool _dEngA, _dEngB;
     private TableLayoutPanel? _root, _centre;
     private Control? _evGroup, _fieldBox;
-
+    private readonly Dictionary<Control, PopOutState> _popouts = new();
     private readonly ComboBox _taskPreset = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
     private readonly CheckBox _touchCheck = new() { Text = "TOUCH MODE", AutoSize = true };
     private readonly CheckBox _lockCheck = new() { Text = "LOCK", AutoSize = true };
@@ -217,6 +217,7 @@ public partial class Form1 : Form
         centre.Controls.Add(_lanes, 1, 0);
         _canvas.Dock = DockStyle.Fill;
         centre.Controls.Add(_canvas, 1, 1);
+        AddPopOutButton(_canvas, "⧉ CANVAS");
         root.Controls.Add(centre, 0, 2);
 
         var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
@@ -1053,6 +1054,107 @@ public partial class Form1 : Form
             ApplyBinauralParams();
         }
         return new IAudioNode[] { _fieldNode, _dualNode };
+    }
+
+    // ================= tear-off docks =================
+    private sealed class PopOutState
+    {
+        public required TableLayoutPanel Host;
+        public required int Row, Col;
+        public Form? Form;
+        public float RowHeight = -1f;   // >=0 when the host row should collapse while popped
+    }
+
+    /// <summary>Adds a pop-out button to the top options row — keeps the
+    /// corner buttons from covering canvas/node content.</summary>
+    private void AddPopOutButton(Control panel, string label)
+    {
+        if (_topOptions is null) return;
+        var btn = new Button
+        {
+            Text = label, AutoSize = true, FlatStyle = FlatStyle.Flat,
+            ForeColor = Color.FromArgb(150, 160, 175),
+            BackColor = Color.FromArgb(28, 30, 38), Cursor = Cursors.Hand,
+            Margin = new Padding(3, 4, 3, 4), Font = new Font(Font.FontFamily, 8f),
+        };
+        btn.FlatAppearance.BorderSize = 0;
+        _tip.SetToolTip(btn, $"Pop {label.TrimStart('⧉', ' ')} out into its own window");
+        btn.Click += (_, _) => TogglePopOut(panel, label);
+        _topOptions.Controls.Add(btn);
+    }
+
+    private void AddPopOut(Control host, Control? target, string label)
+    {
+        var panel = target ?? host;
+        var btn = new Button
+        {
+            Text = label, AutoSize = true, FlatStyle = FlatStyle.Flat,
+            ForeColor = Color.FromArgb(150, 160, 175),
+            BackColor = Color.FromArgb(28, 30, 38), Cursor = Cursors.Hand,
+            Margin = new Padding(2), Font = new Font(Font.FontFamily, 7.5f),
+        };
+        btn.FlatAppearance.BorderSize = 0;
+        btn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        void Place()
+        {
+            if (host.ClientSize.Width > btn.Width + 8)
+                btn.Location = new Point(host.ClientSize.Width - btn.Width - 6, 4);
+        }
+        host.Resize += (_, _) => Place();
+        btn.Click += (_, _) => TogglePopOut(panel, label);
+        host.Controls.Add(btn);
+        btn.BringToFront();
+        Place();
+        if (IsHandleCreated) BeginInvoke(Place);   // ctor runs before handle exists
+    }
+
+    private void TogglePopOut(Control panel, string label)
+    {
+        if (_popouts.TryGetValue(panel, out var st) && st.Form is { } f)
+        {
+            f.Close();   // FormClosed docks it back
+            return;
+        }
+        if (panel.Parent is not TableLayoutPanel host) return;
+
+        var state = new PopOutState
+        {
+            Host = host,
+            Row = host.GetRow(panel),
+            Col = host.GetColumn(panel),
+        };
+        if (ReferenceEquals(panel, _bottomPanel) && _root is not null)
+        {
+            state.RowHeight = _root.RowStyles[3].Height;
+            _root.RowStyles[3].Height = 0;   // collapse empty dock row
+        }
+
+        var form = new Form
+        {
+            Text = $"ClarityForge — {label.TrimStart('⧉', ' ')}",
+            Width = 1100, Height = 700,
+            BackColor = Color.FromArgb(18, 19, 24),
+            ShowInTaskbar = true,
+        };
+        form.FormClosed += (_, _) => DockBack(panel, state);
+        host.Controls.Remove(panel);
+        panel.Dock = DockStyle.Fill;
+        form.Controls.Add(panel);
+        state.Form = form;
+        _popouts[panel] = state;
+        form.Show(this);
+        _status.Text = $"{label} popped out — close its window to dock back";
+    }
+
+    private void DockBack(Control panel, PopOutState state)
+    {
+        state.Form?.Controls.Remove(panel);
+        state.Host.Controls.Add(panel, state.Col, state.Row);
+        panel.Dock = DockStyle.Fill;
+        if (state.RowHeight >= 0f && _root is not null)
+            _root.RowStyles[3].Height = state.RowHeight;
+        _popouts.Remove(panel);
+        _status.Text = $"{panel.GetType().Name} docked back";
     }
 
     // ================= task presets =================
