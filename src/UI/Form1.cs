@@ -248,10 +248,10 @@ public partial class Form1 : Form
         var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2 };
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 205));  // badge + Case ID
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 370));  // badge + Case ID + Examiner
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));    // Case ID moved next to badge
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));    // Case/Examiner moved next to badge
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 255));
@@ -276,8 +276,15 @@ public partial class Form1 : Form
             Text = "Case", AutoSize = true, ForeColor = Color.Gray,
             Font = new Font("Segoe UI", 7.5f), Padding = new Padding(6, 5, 2, 0),
         });
-        _caseId.Width = 100;
+        _caseId.Width = 95;
         idPanel.Controls.Add(_caseId);
+        idPanel.Controls.Add(new Label
+        {
+            Text = "Examiner", AutoSize = true, ForeColor = Color.Gray,
+            Font = new Font("Segoe UI", 7.5f), Padding = new Padding(8, 5, 2, 0),
+        });
+        _examiner.Width = 95;
+        idPanel.Controls.Add(_examiner);
         bar.Controls.Add(idPanel, 0, 0);
 
         var namePanel = new FlowLayoutPanel
@@ -289,7 +296,7 @@ public partial class Form1 : Form
         namePanel.Controls.Add(_hashBadge);
         bar.Controls.Add(namePanel, 1, 0);
 
-        AddLabeled(bar, "Examiner", _examiner, 3);
+        // Examiner lives in the badge column too — no separate column
 
         var togglePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 8, 4, 0) };
         _masterToggle.Text = "MASTER (read-only)";
