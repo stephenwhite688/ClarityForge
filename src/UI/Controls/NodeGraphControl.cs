@@ -30,6 +30,18 @@ public sealed class NodeGraphControl : Control
 
     private readonly List<NodeInfo> _nodes = new();
     private int _nodeW = 150, _nodeH = 64, _gap = 26;
+
+    /// <summary>Effective node width — shrinks to fit all nodes on screen
+    /// (min 80px), scrolls only when even that can't fit.</summary>
+    private int NodeW
+    {
+        get
+        {
+            if (_nodes.Count == 0 || Width <= 0) return _nodeW;
+            int slot = (Width - _gap * (_nodes.Count + 1)) / _nodes.Count;
+            return Math.Clamp(slot, 80, _nodeW);
+        }
+    }
     private int _scrollX;
     private bool _dragging;
     private Point _dragStart;
@@ -79,7 +91,7 @@ public sealed class NodeGraphControl : Control
 
     public bool IsEnabled(string key) => _nodes.Find(x => x.Key == key)?.Enabled ?? false;
 
-    private int ContentWidth => _nodes.Count * (_nodeW + _gap) + _gap;
+    private int ContentWidth => _nodes.Count * (NodeW + _gap) + _gap;
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -92,7 +104,7 @@ public sealed class NodeGraphControl : Control
         NodeInfo? prev = null;
         foreach (var n in _nodes)
         {
-            var rect = new Rectangle(x, y0, _nodeW, _nodeH);
+            var rect = new Rectangle(x, y0, NodeW, _nodeH);
             DrawNode(g, n, rect);
             if (prev != null)
             {
@@ -104,13 +116,13 @@ public sealed class NodeGraphControl : Control
                 g.DrawBezier(cablePen, x0, y, x0 + _gap / 2, y, x1 - _gap / 2, y, x1, y);
             }
             prev = n;
-            x += _nodeW + _gap;
+            x += NodeW + _gap;
         }
 
         // insertion indicator while reordering
         if (_nodeDragging && _dropIndex >= 0)
         {
-            int bx = _gap + _dropIndex * (_nodeW + _gap) - _scrollX;
+            int bx = _gap + _dropIndex * (NodeW + _gap) - _scrollX;
             using var pen = new Pen(Color.FromArgb(120, 220, 255), 2f) { DashStyle = DashStyle.Dash };
             g.DrawLine(pen, bx - _gap / 2, 6, bx - _gap / 2, Height - 6);
         }
@@ -243,7 +255,7 @@ public sealed class NodeGraphControl : Control
     private int DropIndexAt(int viewX)
     {
         double cx = viewX + _scrollX;
-        int idx = (int)Math.Floor((cx - _gap - _nodeW / 2.0) / (_nodeW + _gap)) + 1;
+        int idx = (int)Math.Floor((cx - _gap - NodeW / 2.0) / (NodeW + _gap)) + 1;
         return Math.Clamp(idx, 0, _nodes.Count);
     }
 
@@ -263,9 +275,9 @@ public sealed class NodeGraphControl : Control
     {
         int nx = x + _scrollX - _gap;
         if (nx < 0) return -1;
-        int idx = nx / (_nodeW + _gap);
-        int within = nx % (_nodeW + _gap);
-        if (idx >= _nodes.Count || within > _nodeW) return -1;
+        int idx = nx / (NodeW + _gap);
+        int within = nx % (NodeW + _gap);
+        if (idx >= _nodes.Count || within > NodeW) return -1;
         int y0 = Math.Max(8, (Height - _nodeH) / 2);
         if (y < y0 || y > y0 + _nodeH) return -1;
         return idx;
