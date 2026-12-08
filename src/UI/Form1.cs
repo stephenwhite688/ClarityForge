@@ -72,7 +72,7 @@ public partial class Form1 : Form
     private readonly Button _loadButton = new() { Text = "LOAD EXHIBIT…", Dock = DockStyle.Top, Height = 34 };
     private readonly CheckBox _stretchCheck = new() { Text = "WSOLA stretch", AutoSize = true };
     private readonly TextBox _stretchRate = new() { Width = 50, Text = "0.8" };
-    private readonly TextBox _eqRefPath = new() { Width = 170 };
+    private readonly TextBox _eqRefPath = new() { Width = 130 };
     private readonly Button _eqRefBrowse = new() { Text = "EQ ref…", AutoSize = true };
     private readonly ProgressBar _progress = new() { Dock = DockStyle.Bottom, Height = 4, Style = ProgressBarStyle.Continuous };
     private readonly Label _status = new() { Dock = DockStyle.Bottom, Height = 22, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0) };
@@ -110,7 +110,7 @@ public partial class Form1 : Form
     private double _dosePct;          // NIOSH-style % dose (100 = 8h @ 85 dB)
     private double _hpOffset = 100.0; // dBFS -> est. dB SPL calibration
     private bool _fatigueWarned;
-    private readonly ComboBox _hpProfile = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
+    private readonly ComboBox _hpProfile = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
     private bool _shuttleActive;
     private bool _subBusy;
     private int _subDivision = 1;
@@ -127,7 +127,7 @@ public partial class Form1 : Form
     private TableLayoutPanel? _root, _centre;
     private Control? _evGroup, _fieldBox;
     private readonly Dictionary<Control, PopOutState> _popouts = new();
-    private readonly ComboBox _taskPreset = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
+    private readonly ComboBox _taskPreset = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
     private readonly CheckBox _touchCheck = new() { Text = "TOUCH MODE", AutoSize = true };
     private readonly CheckBox _lockCheck = new() { Text = "LOCK", AutoSize = true };
     private float _uiScale = 1f;
@@ -394,7 +394,7 @@ public partial class Form1 : Form
         strip.Controls.Add(_lockCheck);
         strip.Controls.Add(new Label
         {
-            Text = "shuttle: hold J/L (Shift = 0.25×/4×, Ctrl = 0.05×/8× varispeed), K pause",
+            Text = "shuttle: J/L (Shift=¼×/4×, Ctrl=0.05×/8× varispeed), K pause",
             AutoSize = true, ForeColor = Color.FromArgb(110, 120, 135), Padding = new Padding(10, 6, 0, 0),
         });
         return strip;
