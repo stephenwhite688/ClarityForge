@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace ClarityForge.UI.Panels;
@@ -7,8 +10,11 @@ namespace ClarityForge.UI.Panels;
 /// <summary>
 /// Right dock: tabbed forensic inspector — live report, audit ledger,
 /// file/container info, and processor parameter overrides.
+/// Implemented as a sidebar list + page host (not a TabControl) so all
+/// tab names stay visible in the narrow dock — a TabControl clipped
+/// most headers at this width.
 /// </summary>
-public sealed class InspectorPanel : TabControl
+public sealed class InspectorPanel : Panel
 {
     public readonly TextBox Report = MakeLog();
     public readonly TextBox Audit = MakeLog();
@@ -52,20 +58,45 @@ public sealed class InspectorPanel : TabControl
     public readonly Button CopilotSearch = new() { Text = "Find in transcript", AutoSize = true };
     public readonly Button CopilotClear = new() { Text = "Clear", AutoSize = true };
 
+    private readonly ListBox _tabList = new()
+    {
+        Dock = DockStyle.Left, Width = 74, IntegralHeight = false,
+        BackColor = Color.FromArgb(16, 17, 21), ForeColor = Color.Gainsboro,
+        BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 8.5f),
+    };
+    private readonly Panel _pageHost = new() { Dock = DockStyle.Fill };
+    private readonly List<TabPage> _pages = new();
+    private bool _suppress;
+
+    /// <summary>Index of the selected page (-1 if none).</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public int SelectedIndex
+    {
+        get => _tabList.SelectedIndex;
+        set { if (value >= 0 && value < _pages.Count) _tabList.SelectedIndex = value; }
+    }
+
+    /// <summary>All pages, in display order (TabPage-compatible API).</summary>
+    public IEnumerable<TabPage> TabPages => _pages;
+
     public InspectorPanel()
     {
         Dock = DockStyle.Fill;
         BackColor = Color.FromArgb(18, 19, 24);
         ForeColor = Color.Gainsboro;
-        // tabs auto-size to their captions — fixed sizing clipped them
 
-        // Report is not a permanent tab — it's opened on demand via the
-        // REPORT button (Form1 parks the TextBox between uses).
-        AddTab("Audit", Audit);
-        AddTab("File", FileInfo);
-        AddTab("Params", Params);
-        AddTab("Vowel", Vowel);
-        AddTab("Transcript", Transcript);
+        _tabList.SelectedIndexChanged += OnTabSelected;
+        _pageHost.BackColor = Color.FromArgb(18, 19, 24);
+        // fill host first, sidebar second → sidebar takes the left edge
+        Controls.Add(_pageHost);
+        Controls.Add(_tabList);
+
+        AddPage("Report", Report);
+        AddPage("Audit", Audit);
+        AddPage("File", FileInfo);
+        AddPage("Params", Params);
+        AddPage("Vowel", Vowel);
+        AddPage("Transcript", Transcript);
 
         var copilotBar = new FlowLayoutPanel
         {
@@ -80,11 +111,7 @@ public sealed class InspectorPanel : TabControl
         copilotPage.Controls.Add(CopilotOutput);
         copilotPage.Controls.Add(CopilotInput);
         copilotPage.Controls.Add(copilotBar);
-        TabPages.Add(new TabPage("Copilot")
-        {
-            BackColor = Color.FromArgb(18, 19, 24),
-            Controls = { copilotPage },
-        });
+        AddPage("Copilot", copilotPage);
 
         var presetBar = new FlowLayoutPanel
         {
@@ -96,7 +123,7 @@ public sealed class InspectorPanel : TabControl
         PresetList.Dock = DockStyle.Fill;
         presetPage.Controls.Add(PresetList);
         presetPage.Controls.Add(presetBar);
-        TabPages.Add(new TabPage("Presets") { BackColor = Color.FromArgb(18, 19, 24), Controls = { presetPage } });
+        AddPage("Presets", presetPage);
 
         Params.Text =
             "Processor parameter overrides, one per line.\n" +
@@ -107,14 +134,43 @@ public sealed class InspectorPanel : TabControl
             "Processors: declip declick decrackle dethump spectralrepair\n" +
             "            tonenotch dehum dehiss dereverb comb whisper\n" +
             "            bwext eqmatch loudness";
+
+        // default to Audit — the report box stays hidden until asked for
+        _tabList.SelectedIndex = 1;
     }
 
-    private void AddTab(string title, Control content)
+    private void AddPage(string title, Control content)
     {
         var page = new TabPage(title) { BackColor = Color.FromArgb(18, 19, 24) };
         content.Dock = DockStyle.Fill;
         page.Controls.Add(content);
-        TabPages.Add(page);
+        _pages.Add(page);
+        _tabList.Items.Add(title);
+    }
+
+    private void OnTabSelected(object? s, EventArgs e)
+    {
+        if (_suppress) return;
+        _suppress = true;
+        try
+        {
+            _pageHost.Controls.Clear();
+            int i = _tabList.SelectedIndex;
+            if (i >= 0 && i < _pages.Count)
+            {
+                var page = _pages[i];
+                page.Dock = DockStyle.Fill;
+                _pageHost.Controls.Add(page);
+            }
+        }
+        finally { _suppress = false; }
+    }
+
+    /// <summary>Selects the page with the given title, if present.</summary>
+    public void SelectTab(TabPage? page)
+    {
+        int i = page is null ? -1 : _pages.IndexOf(page);
+        if (i >= 0) SelectedIndex = i;
     }
 
     private static TextBox MakeLog() => new()

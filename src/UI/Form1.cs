@@ -96,8 +96,6 @@ public partial class Form1 : Form
     private readonly Button _subButton = new() { Text = "Sub ÷1", AutoSize = true };
     private readonly Button _transcribeButton = new() { Text = "TRANSCRIBE", AutoSize = true };
     private readonly Button _reportButton = new() { Text = "REPORT", AutoSize = true };
-    private Form? _reportForm;
-    private readonly Panel _reportPark = new() { Visible = false };
     private CopilotService? _copilot;
     private TranscriptResult? _lastTranscript;
     private readonly object _doseGate = new();
@@ -295,7 +293,7 @@ public partial class Form1 : Form
         opts.Controls.Add(_eqRefPath);
         opts.Controls.Add(_eqRefBrowse);
         var auditPin = new Button { Text = "Audit log", AutoSize = true };
-        auditPin.Click += (_, _) => _inspector.SelectedIndex = 0;   // Audit is first tab now
+        auditPin.Click += (_, _) => SelectInspectorTab("Audit");
         opts.Controls.Add(auditPin);
         var ierButton = new Button { Text = "IER score", AutoSize = true };
         ierButton.Click += (_, _) => CompareBlindLogs(true);
@@ -319,7 +317,7 @@ public partial class Form1 : Form
         strip.Controls.Add(_subButton);
         _transcribeButton.Click += TranscribeClicked;
         strip.Controls.Add(_transcribeButton);
-        _reportButton.Click += (_, _) => ShowReportDialog();
+        _reportButton.Click += (_, _) => SelectInspectorTab("Report");
         strip.Controls.Add(_reportButton);
         _fieldPad.FieldChanged += (b, w) =>
         {
@@ -1069,22 +1067,22 @@ public partial class Form1 : Form
         switch (idx)
         {
             case 1: // Authentication — audit-first
-                _inspector.SelectedIndex = 0;
+                SelectInspectorTab("Audit");
                 _status.Text = "AUTH preset — audit/report focus. Hex view, phase scope & heatmap not yet built.";
                 break;
             case 2: // Speech clarification — vowel + monitor field
-                _inspector.SelectedIndex = 3;
+                SelectInspectorTab("Vowel");
                 _status.Text = "CLARIFY preset — vowel space + monitor field in view. Faders not yet built.";
                 break;
             case 3: // Ballistics — params + honest note
-                _inspector.SelectedIndex = 2;
+                SelectInspectorTab("Params");
                 _status.Text = "BALLISTICS preset — ms/distance ruler not yet built; processor params shown.";
                 break;
             case 4:
                 _status.Text = "COURT preset — clean canvas + transport only. RAW/ENHANCED via A/B.";
                 break;
             default:
-                _inspector.SelectedIndex = 0;
+                SelectInspectorTab("Audit");
                 _status.Text = "Default layout restored";
                 break;
         }
@@ -1674,7 +1672,7 @@ public partial class Form1 : Form
                     "Attenuate applies -12 dB inside the selected time ×\n" +
                     "frequency region (spectral STFT mask, cosine edges)\n" +
                     "to the working buffer and flushes a working-copy WAV.");
-                ShowReportDialog();
+                SelectInspectorTab("Report");
                 break;
         }
     }
@@ -2013,35 +2011,11 @@ public partial class Form1 : Form
         _ => v?.ToString() ?? "-",
     };
 
-    /// <summary>Opens the forensic report in its own window. The Report
-    /// TextBox lives in a hidden parking panel between uses so the
-    /// inspector never shows an empty report box.</summary>
-    private void ShowReportDialog()
+    /// <summary>Selects an inspector page by tab title.</summary>
+    private void SelectInspectorTab(string title)
     {
-        if (_reportForm is { IsDisposed: false })
-        {
-            _reportForm.Activate();
-            return;
-        }
-        var form = new Form
-        {
-            Text = "ClarityForge — Report",
-            Width = 720, Height = 560,
-            StartPosition = FormStartPosition.CenterParent,
-            BackColor = Color.FromArgb(18, 19, 24),
-            ForeColor = Color.Gainsboro,
-        };
-        form.FormClosing += (_, _) =>
-        {
-            // park the TextBox back before the form disposes its children
-            form.Controls.Remove(_inspector.Report);
-            _reportPark.Controls.Add(_inspector.Report);
-        };
-        _reportPark.Controls.Remove(_inspector.Report);
-        _inspector.Report.Dock = DockStyle.Fill;
-        form.Controls.Add(_inspector.Report);
-        _reportForm = form;
-        form.Show(this);
+        var page = _inspector.TabPages.FirstOrDefault(t => t.Text == title);
+        if (page != null) _inspector.SelectTab(page);
     }
 
     private void ShowReport(ForensicReport r)
