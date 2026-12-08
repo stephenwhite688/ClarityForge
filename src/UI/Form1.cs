@@ -439,6 +439,10 @@ public partial class Form1 : Form
             if (_exhibit != null) PlayMonitor();
         };
         _canvas.SeekRequested += sec => _player?.TrySeek(TimeSpan.FromSeconds(sec));
+        _inspector.Transcript.SeekRequested += sec =>
+            _player?.TrySeek(TimeSpan.FromSeconds(sec));
+        _inspector.Transcript.MarkerRequested += (sec, label) =>
+            _canvas.AddMarker(sec, $"\"{label}\"", Color.FromArgb(120, 200, 255));
         _canvas.ActionRequested += OnCanvasAction;
         _canvas.EnfMatchRequested += EnfMatchClicked;
         WireLanes();
@@ -1359,6 +1363,20 @@ public partial class Form1 : Form
                 _inspector.AppendAudit($"speaker attribution skipped: {sex.Message}");
             }
 
+            // Silero VAD: precise speech regions on the source timeline
+            IReadOnlyList<(double StartSec, double EndSec)>? vad = null;
+            try
+            {
+                vad = await VadService.DetectSpeechAsync(
+                    _exhibit.Samples, _exhibit.Channels, _exhibit.SampleRate,
+                    progress: prog);
+                _status.Text = $"VAD: {vad.Count} speech region(s)";
+            }
+            catch (Exception vex)
+            {
+                _inspector.AppendAudit($"VAD skipped: {vex.Message}");
+            }
+
             // forensic outputs beside the source exhibit
             string dir = Path.GetDirectoryName(_exhibit.SourcePath)
                 ?? Directory.GetCurrentDirectory();
@@ -1392,6 +1410,8 @@ public partial class Form1 : Form
                     }),
                     words = result.Words.Select(x => new
                     { start = x.StartSec, end = x.EndSec, text = x.Text }),
+                    vad = vad?.Select(v => new
+                    { start = v.StartSec, end = v.EndSec }),
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
 
             string hash;
@@ -1399,7 +1419,10 @@ public partial class Form1 : Form
                 hash = Convert.ToHexString(
                     System.Security.Cryptography.SHA256.HashData(fs))[..16];
 
-            _inspector.Transcript.Text = sb.ToString();
+            var viewSegs = attributed ?? result.Segments
+                .Select(s => new SpeakerAttribution.AttributedSegment(s, null, 0))
+                .ToList();
+            _inspector.Transcript.SetData(viewSegs, result.Words);
             _inspector.SelectTab(_inspector.TabPages
                 .Cast<TabPage>().FirstOrDefault(t => t.Text == "Transcript")!);
             _inspector.AppendAudit($"transcript: {result.Segments.Count} segments / " +
