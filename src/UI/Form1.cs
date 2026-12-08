@@ -53,6 +53,7 @@ public partial class Form1 : Form
         ForeColor = Color.Gainsboro, BorderStyle = BorderStyle.None,
     };
     private TableLayoutPanel? _bottomPanel;
+    private FlowLayoutPanel? _topOptions;
     private string? _savedCaseId, _savedExaminer, _savedExhibitName, _savedHashBadge, _savedEvidenceInfo;
 
     // ---------- docks ----------
@@ -169,7 +170,7 @@ public partial class Form1 : Form
     {
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(6) };
         _root = root;
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));   // top bar (2 rows)
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));   // top bar (2 rows)
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));   // evidence strip (wraps to 2 rows)
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // centre row
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));  // node graph
@@ -205,7 +206,7 @@ public partial class Form1 : Form
         centre.Controls.Add(_lanes, 1, 0);
         _canvas.Dock = DockStyle.Fill;
         centre.Controls.Add(_canvas, 1, 1);
-        AddPopOut(_canvas, null, "⧉ canvas");
+        AddPopOutButton(_canvas, "⧉ CANVAS");
         root.Controls.Add(centre, 0, 2);
 
         var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
@@ -218,7 +219,7 @@ public partial class Form1 : Form
         bottom.Controls.Add(_inspector, 1, 0);
         _bottomPanel = bottom;
         root.Controls.Add(bottom, 0, 3);
-        AddPopOut(_nodes, bottom, "⧉ console");
+        AddPopOutButton(bottom, "⧉ CONSOLE");
 
         _status.Dock = DockStyle.Fill;
         _status.ForeColor = Color.FromArgb(160, 170, 185);
@@ -245,8 +246,8 @@ public partial class Form1 : Form
         // two rows: main controls on top, options row below spanning full
         // width — the old single row needed ~2000px and pushed buttons off-screen
         var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2 };
-        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
-        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
+        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 56));
+        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 44));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
@@ -309,6 +310,7 @@ public partial class Form1 : Form
         opts.Controls.Add(ierButton);
         _blindButton.Click += (_, _) => ToggleBlind();
         opts.Controls.Add(_blindButton);
+        _topOptions = opts;
         bar.Controls.Add(opts, 0, 1);
         bar.SetColumnSpan(opts, 8);
         return bar;
@@ -1009,6 +1011,24 @@ public partial class Form1 : Form
         public required int Row, Col;
         public Form? Form;
         public float RowHeight = -1f;   // >=0 when the host row should collapse while popped
+    }
+
+    /// <summary>Adds a pop-out button to the top options row — keeps the
+    /// corner buttons from covering canvas/node content.</summary>
+    private void AddPopOutButton(Control panel, string label)
+    {
+        if (_topOptions is null) return;
+        var btn = new Button
+        {
+            Text = label, AutoSize = true, FlatStyle = FlatStyle.Flat,
+            ForeColor = Color.FromArgb(150, 160, 175),
+            BackColor = Color.FromArgb(28, 30, 38), Cursor = Cursors.Hand,
+            Margin = new Padding(3, 4, 3, 4), Font = new Font(Font.FontFamily, 8f),
+        };
+        btn.FlatAppearance.BorderSize = 0;
+        _tip.SetToolTip(btn, $"Pop {label.TrimStart('⧉', ' ')} out into its own window");
+        btn.Click += (_, _) => TogglePopOut(panel, label);
+        _topOptions.Controls.Add(btn);
     }
 
     private void AddPopOut(Control host, Control? target, string label)
