@@ -1435,8 +1435,7 @@ public partial class Form1 : Form
                 .ToList();
             _inspector.Transcript.SetData(viewSegs, result.Words);
             _lastTranscript = result;
-            _inspector.SelectTab(_inspector.TabPages
-                .Cast<TabPage>().FirstOrDefault(t => t.Text == "Transcript")!);
+            _inspector.SelectTabByTitle("Transcript");
             _inspector.AppendAudit($"transcript: {result.Segments.Count} segments / " +
                 $"{result.Words.Count} words, model {result.ModelName}, " +
                 $"lang {result.Language}, sha256:{hash}");
@@ -2012,11 +2011,7 @@ public partial class Form1 : Form
     };
 
     /// <summary>Selects an inspector page by tab title.</summary>
-    private void SelectInspectorTab(string title)
-    {
-        var page = _inspector.TabPages.FirstOrDefault(t => t.Text == title);
-        if (page != null) _inspector.SelectTab(page);
-    }
+    private void SelectInspectorTab(string title) => _inspector.SelectTabByTitle(title);
 
     private void ShowReport(ForensicReport r)
     {

@@ -65,7 +65,7 @@ public sealed class InspectorPanel : Panel
         BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 8.5f),
     };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill };
-    private readonly List<TabPage> _pages = new();
+    private readonly List<Panel> _pages = new();
     private bool _suppress;
 
     /// <summary>Index of the selected page (-1 if none).</summary>
@@ -76,8 +76,8 @@ public sealed class InspectorPanel : Panel
         set { if (value >= 0 && value < _pages.Count) _tabList.SelectedIndex = value; }
     }
 
-    /// <summary>All pages, in display order (TabPage-compatible API).</summary>
-    public IEnumerable<TabPage> TabPages => _pages;
+    /// <summary>All pages, in display order.</summary>
+    public IEnumerable<Panel> TabPages => _pages;
 
     public InspectorPanel()
     {
@@ -141,7 +141,9 @@ public sealed class InspectorPanel : Panel
 
     private void AddPage(string title, Control content)
     {
-        var page = new TabPage(title) { BackColor = Color.FromArgb(18, 19, 24) };
+        var page = new Panel { BackColor = Color.FromArgb(18, 19, 24) };
+        // store the title for title-based selection
+        page.Tag = title;
         content.Dock = DockStyle.Fill;
         page.Controls.Add(content);
         _pages.Add(page);
@@ -167,10 +169,17 @@ public sealed class InspectorPanel : Panel
     }
 
     /// <summary>Selects the page with the given title, if present.</summary>
-    public void SelectTab(TabPage? page)
+    public void SelectTab(Panel? page)
     {
         int i = page is null ? -1 : _pages.IndexOf(page);
         if (i >= 0) SelectedIndex = i;
+    }
+
+    /// <summary>Selects the page with the given title.</summary>
+    public void SelectTabByTitle(string title)
+    {
+        var page = _pages.FirstOrDefault(p => (string?)p.Tag == title);
+        if (page != null) SelectedIndex = _pages.IndexOf(page);
     }
 
     private static TextBox MakeLog() => new()
