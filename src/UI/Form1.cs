@@ -93,7 +93,7 @@ public partial class Form1 : Form
     private bool _spectrogramsBusy;
 
     // ---------- dosimeter / shuttle / translator ----------
-    private readonly ProgressBar _doseBar = new() { Width = 80, Height = 14, Style = ProgressBarStyle.Continuous };
+    private readonly ProgressBar _doseBar = new() { Width = 64, Height = 14, Style = ProgressBarStyle.Continuous };
     private readonly Label _doseLabel = new() { Text = "dose —", AutoSize = true, ForeColor = Color.FromArgb(150, 160, 175), Padding = new Padding(4, 4, 0, 0) };
     private readonly Button _subButton = new() { Text = "Sub ÷1", AutoSize = true };
     private readonly Button _transcribeButton = new() { Text = "TRANSCRIBE", AutoSize = true };
@@ -152,6 +152,9 @@ public partial class Form1 : Form
     {
         Text = "ClarityForge — Audio Forensic Workstation";
         Width = 1560; Height = 900;
+        // floor so the top bar's fixed columns + transport always fit —
+        // below this the percent columns collapse and buttons clip off-screen
+        MinimumSize = new Size(1280, 700);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(24, 25, 30);
         ForeColor = Color.Gainsboro;
@@ -245,16 +248,16 @@ public partial class Form1 : Form
     {
         // two rows: main controls on top, options row below spanning full
         // width — the old single row needed ~2000px and pushed buttons off-screen
-        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2 };
+        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2, Padding = new Padding(0, 0, 14, 0) };
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 370));  // badge + Case ID + Examiner
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 345));  // badge + Case ID + Examiner
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 14));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));    // Case/Examiner moved next to badge
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 255));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));  // MASTER toggle
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));    // transport — needs ~460px
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 265));  // RUN / Batch / A-B
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));   // opts moved to row 2
 
         var badge = new Label { Text = "■", ForeColor = Color.FromArgb(80, 200, 120), AutoSize = true, Font = new Font("Segoe UI", 12f) };
