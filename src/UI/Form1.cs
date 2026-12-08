@@ -990,7 +990,7 @@ public partial class Form1 : Form
         host.Controls.Add(btn);
         btn.BringToFront();
         Place();
-        BeginInvoke(Place);
+        if (IsHandleCreated) BeginInvoke(Place);   // ctor runs before handle exists
     }
 
     private void TogglePopOut(Control panel, string label)
