@@ -158,8 +158,11 @@ public partial class Form1 : Form
         Width = Math.Min(1560, SystemInformation.WorkingArea.Width - 16);
         Height = Math.Min(900, SystemInformation.WorkingArea.Height - 16);
         // floor so the top bar's fixed columns + transport always fit —
-        // below this the percent columns collapse and buttons clip off-screen
-        MinimumSize = new Size(1280, 700);
+        // but never larger than the work area itself, or a small display
+        // would get a window it can't fully show
+        MinimumSize = new Size(
+            Math.Min(1280, SystemInformation.WorkingArea.Width - 16),
+            Math.Min(700, SystemInformation.WorkingArea.Height - 16));
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(24, 25, 30);
         ForeColor = Color.Gainsboro;
