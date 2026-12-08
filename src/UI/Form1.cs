@@ -273,12 +273,12 @@ public partial class Form1 : Form
         AddLabeled(bar, "Case ID", _caseId, 2);
         AddLabeled(bar, "Examiner", _examiner, 3);
 
-        var togglePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 14, 4, 0) };
+        var togglePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 8, 4, 0) };
         _masterToggle.Text = "MASTER (read-only)";
         togglePanel.Controls.Add(_masterToggle);
         bar.Controls.Add(togglePanel, 4, 0);
 
-        var transport = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 10, 4, 0) };
+        var transport = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 6, 4, 0) };
         transport.Controls.Add(_playButton);
         transport.Controls.Add(_stopButton);
         transport.Controls.Add(_deltaButton);
@@ -287,7 +287,7 @@ public partial class Form1 : Form
         transport.Controls.Add(_doseLabel);
         bar.Controls.Add(transport, 5, 0);
 
-        var runPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 10, 4, 0) };
+        var runPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 6, 4, 0) };
         _runButton.Click += RunClicked;
         _batchButton.Click += BatchClicked;
         _abButton.Click += AbClicked;
@@ -410,7 +410,7 @@ public partial class Form1 : Form
         var p = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false, Padding = new Padding(4, 14, 4, 0),
+            WrapContents = false, Padding = new Padding(4, 7, 4, 0),
         };
         p.Controls.Add(new Label
         {
