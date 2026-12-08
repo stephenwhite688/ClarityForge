@@ -12,6 +12,9 @@ namespace ClarityForge.Processing;
 /// <summary>One timestamped transcript segment.</summary>
 public sealed record TranscriptSegment(double StartSec, double EndSec, string Text);
 
+/// <summary>One timestamped transcript word.</summary>
+public sealed record TranscriptWord(double StartSec, double EndSec, string Text);
+
 /// <summary>Full transcription result with provenance.</summary>
 public sealed class TranscriptResult
 {
@@ -21,6 +24,7 @@ public sealed class TranscriptResult
     public required double SourceSampleRate { get; init; }
     public required double DurationSec { get; init; }
     public required IReadOnlyList<TranscriptSegment> Segments { get; init; }
+    public IReadOnlyList<TranscriptWord> Words { get; init; } = Array.Empty<TranscriptWord>();
     public string PlainText => string.Join(' ', Segments.Select(s => s.Text.Trim()));
 }
 
@@ -102,8 +106,12 @@ public static class TranscriptService
         progress?.Report($"Model: {modelName}");
 
         var segments = new List<TranscriptSegment>();
+        var words = new List<TranscriptWord>();
         using var factory = WhisperFactory.FromPath(modelPath);
-        var builder = factory.CreateBuilder().WithLanguage(language);
+        var builder = factory.CreateBuilder()
+            .WithLanguage(language)
+            .WithTokenTimestamps()
+            .SplitOnWord();
         using var processor = builder.Build();
 
         await foreach (var seg in processor.ProcessAsync(pcm16k, ct).ConfigureAwait(false))
@@ -114,6 +122,16 @@ public static class TranscriptService
             segments.Add(new TranscriptSegment(
                 seg.Start.TotalSeconds, seg.End.TotalSeconds, text));
             progress?.Report($"[{seg.Start:mm\\:ss}] {text}");
+            if (seg.Tokens is { Length: > 0 } toks)
+                foreach (var t in toks)
+                {
+                    var wt = t.Text?.Trim();
+                    // drop whisper special/control tokens ([_BEG_], [_TT_123], …)
+                    if (string.IsNullOrEmpty(wt) || wt.StartsWith('[') || wt.StartsWith('_'))
+                        continue;
+                    words.Add(new TranscriptWord(
+                        t.Start / 100.0, t.End / 100.0, wt));
+                }
         }
 
         return new TranscriptResult
@@ -124,6 +142,7 @@ public static class TranscriptService
             SourceSampleRate = sampleRate,
             DurationSec = samples.Length / (double)(channels * sampleRate),
             Segments = segments,
+            Words = words,
         };
     }
 

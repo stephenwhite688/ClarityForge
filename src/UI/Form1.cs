@@ -1362,6 +1362,8 @@ public partial class Form1 : Form
                     durationSec = result.DurationSec,
                     segments = result.Segments.Select(x => new
                     { start = x.StartSec, end = x.EndSec, text = x.Text }),
+                    words = result.Words.Select(x => new
+                    { start = x.StartSec, end = x.EndSec, text = x.Text }),
                 }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
 
             string hash;
@@ -1372,8 +1374,9 @@ public partial class Form1 : Form
             _inspector.Transcript.Text = sb.ToString();
             _inspector.SelectTab(_inspector.TabPages
                 .Cast<TabPage>().FirstOrDefault(t => t.Text == "Transcript")!);
-            _inspector.AppendAudit($"transcript: {result.Segments.Count} segments, " +
-                $"model {result.ModelName}, lang {result.Language}, sha256:{hash}");
+            _inspector.AppendAudit($"transcript: {result.Segments.Count} segments / " +
+                $"{result.Words.Count} words, model {result.ModelName}, " +
+                $"lang {result.Language}, sha256:{hash}");
             _status.Text = $"Transcript: {result.Segments.Count} segments — {txtPath}";
         }
         catch (Exception ex)
