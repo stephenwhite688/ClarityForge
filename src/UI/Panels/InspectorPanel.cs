@@ -59,7 +59,8 @@ public sealed class InspectorPanel : TabControl
         ForeColor = Color.Gainsboro;
         // tabs auto-size to their captions — fixed sizing clipped them
 
-        AddTab("Report", Report);
+        // Report is not a permanent tab — it's opened on demand via the
+        // REPORT button (Form1 parks the TextBox between uses).
         AddTab("Audit", Audit);
         AddTab("File", FileInfo);
         AddTab("Params", Params);

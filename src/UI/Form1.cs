@@ -95,6 +95,9 @@ public partial class Form1 : Form
     private readonly Label _doseLabel = new() { Text = "dose —", AutoSize = true, ForeColor = Color.FromArgb(150, 160, 175), Padding = new Padding(4, 4, 0, 0) };
     private readonly Button _subButton = new() { Text = "Sub ÷1", AutoSize = true };
     private readonly Button _transcribeButton = new() { Text = "TRANSCRIBE", AutoSize = true };
+    private readonly Button _reportButton = new() { Text = "REPORT", AutoSize = true };
+    private Form? _reportForm;
+    private readonly Panel _reportPark = new() { Visible = false };
     private CopilotService? _copilot;
     private TranscriptResult? _lastTranscript;
     private readonly object _doseGate = new();
@@ -292,7 +295,7 @@ public partial class Form1 : Form
         opts.Controls.Add(_eqRefPath);
         opts.Controls.Add(_eqRefBrowse);
         var auditPin = new Button { Text = "Audit log", AutoSize = true };
-        auditPin.Click += (_, _) => _inspector.SelectedIndex = 1;
+        auditPin.Click += (_, _) => _inspector.SelectedIndex = 0;   // Audit is first tab now
         opts.Controls.Add(auditPin);
         var ierButton = new Button { Text = "IER score", AutoSize = true };
         ierButton.Click += (_, _) => CompareBlindLogs(true);
@@ -316,6 +319,8 @@ public partial class Form1 : Form
         strip.Controls.Add(_subButton);
         _transcribeButton.Click += TranscribeClicked;
         strip.Controls.Add(_transcribeButton);
+        _reportButton.Click += (_, _) => ShowReportDialog();
+        strip.Controls.Add(_reportButton);
         _fieldPad.FieldChanged += (b, w) =>
         {
             _fieldNode.Balance = b;
@@ -1064,15 +1069,15 @@ public partial class Form1 : Form
         switch (idx)
         {
             case 1: // Authentication — audit-first
-                _inspector.SelectedIndex = 1;
+                _inspector.SelectedIndex = 0;
                 _status.Text = "AUTH preset — audit/report focus. Hex view, phase scope & heatmap not yet built.";
                 break;
             case 2: // Speech clarification — vowel + monitor field
-                _inspector.SelectedIndex = 4;
+                _inspector.SelectedIndex = 3;
                 _status.Text = "CLARIFY preset — vowel space + monitor field in view. Faders not yet built.";
                 break;
             case 3: // Ballistics — params + honest note
-                _inspector.SelectedIndex = 3;
+                _inspector.SelectedIndex = 2;
                 _status.Text = "BALLISTICS preset — ms/distance ruler not yet built; processor params shown.";
                 break;
             case 4:
@@ -1669,7 +1674,7 @@ public partial class Form1 : Form
                     "Attenuate applies -12 dB inside the selected time ×\n" +
                     "frequency region (spectral STFT mask, cosine edges)\n" +
                     "to the working buffer and flushes a working-copy WAV.");
-                _inspector.SelectedIndex = 0;
+                ShowReportDialog();
                 break;
         }
     }
@@ -2007,6 +2012,37 @@ public partial class Form1 : Form
         bool b => b ? "yes" : "no",
         _ => v?.ToString() ?? "-",
     };
+
+    /// <summary>Opens the forensic report in its own window. The Report
+    /// TextBox lives in a hidden parking panel between uses so the
+    /// inspector never shows an empty report box.</summary>
+    private void ShowReportDialog()
+    {
+        if (_reportForm is { IsDisposed: false })
+        {
+            _reportForm.Activate();
+            return;
+        }
+        var form = new Form
+        {
+            Text = "ClarityForge — Report",
+            Width = 720, Height = 560,
+            StartPosition = FormStartPosition.CenterParent,
+            BackColor = Color.FromArgb(18, 19, 24),
+            ForeColor = Color.Gainsboro,
+        };
+        form.FormClosing += (_, _) =>
+        {
+            // park the TextBox back before the form disposes its children
+            form.Controls.Remove(_inspector.Report);
+            _reportPark.Controls.Add(_inspector.Report);
+        };
+        _reportPark.Controls.Remove(_inspector.Report);
+        _inspector.Report.Dock = DockStyle.Fill;
+        form.Controls.Add(_inspector.Report);
+        _reportForm = form;
+        form.Show(this);
+    }
 
     private void ShowReport(ForensicReport r)
     {
