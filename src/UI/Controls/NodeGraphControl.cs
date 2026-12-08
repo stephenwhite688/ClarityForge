@@ -88,16 +88,18 @@ public sealed class NodeGraphControl : Control
         g.Clear(BackColor);
 
         int x = _gap - _scrollX;
+        int y0 = Math.Max(8, (Height - _nodeH) / 2);   // centre the strip vertically
         NodeInfo? prev = null;
         foreach (var n in _nodes)
         {
-            var rect = new Rectangle(x, 10, _nodeW, _nodeH);
+            var rect = new Rectangle(x, y0, _nodeW, _nodeH);
             DrawNode(g, n, rect);
             if (prev != null)
             {
-                // patch cable: bezier between nodes
-                int x0 = x - _gap + _nodeW, x1 = x;
-                int y = 10 + _nodeH / 2;
+                // patch cable: bezier between nodes — x0 is the PREVIOUS
+                // node's right edge (current x minus the gap), x1 this node's left
+                int x0 = x - _gap, x1 = x;
+                int y = y0 + _nodeH / 2;
                 using var cablePen = new Pen(n.Enabled ? Color.FromArgb(60, 140, 200) : Color.FromArgb(50, 55, 65), 2f);
                 g.DrawBezier(cablePen, x0, y, x0 + _gap / 2, y, x1 - _gap / 2, y, x1, y);
             }
@@ -264,7 +266,8 @@ public sealed class NodeGraphControl : Control
         int idx = nx / (_nodeW + _gap);
         int within = nx % (_nodeW + _gap);
         if (idx >= _nodes.Count || within > _nodeW) return -1;
-        if (y < 10 || y > 10 + _nodeH) return -1;
+        int y0 = Math.Max(8, (Height - _nodeH) / 2);
+        if (y < y0 || y > y0 + _nodeH) return -1;
         return idx;
     }
 }
