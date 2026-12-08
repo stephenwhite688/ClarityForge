@@ -86,6 +86,8 @@ namespace ClarityForge.Cli
                 --set proc.Prop=value   override a processor parameter
                                        (repeatable; e.g. --set dehum.FundamentalHz=100)
                 --stretch [rate]        WSOLA pitch-locked time stretch (default 0.8x)
+                --case <id>             case identifier stamped into report/dossier/audit
+                --examiner <name>       examiner name stamped into report/dossier/audit
                 --no-<extra>            disable an extra output
                 extras: auth residual stoi events speakers audit evidence dossier spectrograms
                 """);
@@ -122,6 +124,8 @@ namespace ClarityForge.Cli
             double? stretchRate = null;
             string? chainArg = defaultChain;
             string? orderArg = null;
+            string? caseId = null;
+            string? examiner = null;
 
             for (int i = 0; i < flags.Length; i++)
             {
@@ -129,6 +133,8 @@ namespace ClarityForge.Cli
                 if (f == "--chain" && i + 1 < flags.Length) chainArg = flags[++i];
                 else if (f == "--order" && i + 1 < flags.Length) orderArg = flags[++i];
                 else if (f == "--set" && i + 1 < flags.Length) sets.Add(flags[++i]);
+                else if (f == "--case" && i + 1 < flags.Length) caseId = flags[++i];
+                else if (f == "--examiner" && i + 1 < flags.Length) examiner = flags[++i];
                 else if (f == "--stretch")
                     stretchRate = i + 1 < flags.Length && !flags[i + 1].StartsWith("--")
                         ? double.Parse(flags[++i]) : 0.8;
@@ -152,6 +158,8 @@ namespace ClarityForge.Cli
 
             var o = new RestorationOptions
             {
+                CaseId = caseId,
+                Examiner = examiner,
                 Declip = On("declip") ? new DeclipProcessor() : null,
                 Declick = On("declick") ? new DeclickProcessor() : null,
                 Decrackle = On("decrackle") ? new DecrackleProcessor() : null,

@@ -39,6 +39,8 @@ th{background:#eee} code,pre{font-family:Consolas,monospace;background:#f4f4f4;p
 
         // ---- Exhibit identity ----
         sb.Append("<h2>1. Exhibit Identity &amp; Integrity</h2>\n<table class=\"meta\">\n");
+        if (report.CaseId is not null) Row(sb, "Case ID", Esc(report.CaseId));
+        if (report.Examiner is not null) Row(sb, "Examiner", Esc(report.Examiner));
         Row(sb, "Input file", Esc(Path.GetFileName(report.InputPath)));
         Row(sb, "Input SHA-256", $"<code class=\"hash\">{Esc(report.InputSha256)}</code>");
         Row(sb, "Output file", Esc(Path.GetFileName(report.OutputPath)));

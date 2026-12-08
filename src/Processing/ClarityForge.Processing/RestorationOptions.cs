@@ -9,6 +9,12 @@ namespace ClarityForge.Processing;
 /// </summary>
 public sealed class RestorationOptions
 {
+    /// <summary>Case identifier stamped into the forensic report/dossier/audit (chain of custody).</summary>
+    public string? CaseId { get; set; }
+
+    /// <summary>Examiner name stamped into the forensic report/dossier/audit.</summary>
+    public string? Examiner { get; set; }
+
     /// <summary>De-clip settings, or null to skip.</summary>
     public DeclipProcessor? Declip { get; set; }
 

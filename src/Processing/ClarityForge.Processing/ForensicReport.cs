@@ -44,6 +44,12 @@ public sealed class ForensicReport
 {
     public string Tool { get; set; } = "ClarityForge";
     public string ToolVersion { get; set; } = typeof(ForensicReport).Assembly.GetName().Version?.ToString() ?? "0.1.0";
+
+    /// <summary>Case identifier from the operator (chain of custody).</summary>
+    public string? CaseId { get; set; }
+
+    /// <summary>Examiner name from the operator.</summary>
+    public string? Examiner { get; set; }
     public DateTimeOffset TimestampUtc { get; set; } = DateTimeOffset.UtcNow;
 
     // Input provenance

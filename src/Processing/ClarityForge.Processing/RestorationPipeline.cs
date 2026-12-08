@@ -118,7 +118,11 @@ public sealed class RestorationPipeline
             InputFrameChainHead = inputProv.ChainHeadHash,
             InputFramesHashed = inputProv.FramesHashed,
             AuditLogPath = auditPath,
+            CaseId = _options.CaseId,
+            Examiner = _options.Examiner,
         };
+        if (_options.CaseId is not null || _options.Examiner is not null)
+            audit?.Record("case", "pipeline", new { _options.CaseId, _options.Examiner });
 
         // ---- Input spectrogram (pre-processing; samples still pristine) ----
         if (_options.GenerateSpectrograms)

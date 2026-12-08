@@ -1855,8 +1855,12 @@ public partial class Form1 : Form
             double.TryParse(_stretchRate.Text, out var r) && r is > 0.25 and < 4.0)
             stretchRate = r;
 
+        // case metadata — skip the blind-mode seal placeholder
+        string? Meta(string s) => s is "" or "———" ? null : s.Trim();
         var o = new RestorationOptions
         {
+            CaseId = Meta(_caseId.Text),
+            Examiner = Meta(_examiner.Text),
             Declip = On("declip") ? new DeclipProcessor() : null,
             Declick = On("declick") ? new DeclickProcessor() : null,
             Decrackle = On("decrackle") ? new DecrackleProcessor() : null,
