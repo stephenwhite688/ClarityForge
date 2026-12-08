@@ -45,6 +45,9 @@ public sealed class RestorationOptions
     /// <summary>Voice-isolation (dialogue enhancement) settings, or null to skip.</summary>
     public VoiceIsolationProcessor? VoiceIsolation { get; set; }
 
+    /// <summary>Neural denoise (DPDFNet) settings, or null to skip.</summary>
+    public NeuralDenoiseProcessor? NeuralDenoise { get; set; }
+
     /// <summary>
     /// Bandwidth-extension (spectral folding) settings for band-limited
     /// sources, or null to skip.

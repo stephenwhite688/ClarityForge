@@ -21,7 +21,7 @@ namespace ClarityForge.Cli
         private static readonly HashSet<string> ChainNames = new(StringComparer.OrdinalIgnoreCase)
         {
             "declip", "declick", "decrackle", "dethump", "spectralrepair", "tonenotch", "dehum", "dehiss",
-            "dereverb", "voiceiso", "comb", "whisper", "bwext", "eqmatch", "loudness",
+            "dereverb", "voiceiso", "neuralden", "comb", "whisper", "bwext", "eqmatch", "loudness",
         };
 
         private static readonly HashSet<string> ExtraNames = new(StringComparer.OrdinalIgnoreCase)
@@ -103,6 +103,7 @@ namespace ClarityForge.Cli
             ["dehiss"] = nameof(RestorationOptions.Dehiss),
             ["dereverb"] = nameof(RestorationOptions.Dereverb),
             ["voiceiso"] = nameof(RestorationOptions.VoiceIsolation),
+            ["neuralden"] = nameof(RestorationOptions.NeuralDenoise),
             ["comb"] = nameof(RestorationOptions.AdaptiveComb),
             ["whisper"] = nameof(RestorationOptions.WhisperBoost),
             ["bwext"] = nameof(RestorationOptions.BandwidthExtension),
@@ -159,6 +160,7 @@ namespace ClarityForge.Cli
                 Dehiss = On("dehiss") ? new DehissProcessor() : null,
                 Dereverb = On("dereverb") ? new DereverbProcessor() : null,
                 VoiceIsolation = On("voiceiso") ? new VoiceIsolationProcessor() : null,
+                NeuralDenoise = On("neuralden") ? new NeuralDenoiseProcessor() : null,
                 AdaptiveComb = On("comb") ? new AdaptiveCombProcessor() : null,
                 WhisperBoost = On("whisper") ? new WhisperBoostProcessor() : null,
                 BandwidthExtension = On("bwext") ? new BandwidthExtensionProcessor() : null,
@@ -178,7 +180,8 @@ namespace ClarityForge.Cli
                     .Select(s => s.ToLowerInvariant() switch
                     {
                         "comb" => "adaptivecomb", "whisper" => "whisperboost",
-                        "bwext" => "bandwidthext", "loudness" => "loudnorm", _ => s,
+                        "bwext" => "bandwidthext", "loudness" => "loudnorm",
+                        "neuralden" => "neuraldenoise", _ => s,
                     })
                     .ToArray(),
             };

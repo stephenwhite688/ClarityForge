@@ -92,21 +92,10 @@ public static class TranscriptService
         if (samples.Length == 0) throw new ArgumentException("empty audio", nameof(samples));
         if (channels < 1) throw new ArgumentOutOfRangeException(nameof(channels));
 
-        // downmix to mono
-        int frames = samples.Length / channels;
-        var mono = new float[frames];
-        if (channels == 1) Array.Copy(samples, mono, frames);
-        else
-            for (int i = 0; i < frames; i++)
-            {
-                double acc = 0;
-                for (int c = 0; c < channels; c++) acc += samples[i * channels + c];
-                mono[i] = (float)(acc / channels);
-            }
-
-        var pcm16k = ResampleTo16k(mono, sampleRate);
+        var mono = PcmResampler.ToMono(samples, channels);
+        var pcm16k = PcmResampler.Resample(mono, sampleRate, WhisperSampleRate);
         progress?.Report($"Resampled {sampleRate}→{WhisperSampleRate} Hz mono " +
-            $"({frames / (double)sampleRate:F1}s)");
+            $"({samples.Length / (double)(channels * sampleRate):F1}s)");
 
         var modelPath = await EnsureModelAsync(modelType, progress, ct).ConfigureAwait(false);
         var modelName = Path.GetFileName(modelPath);
@@ -133,43 +122,9 @@ public static class TranscriptService
             ModelName = modelName,
             Language = language,
             SourceSampleRate = sampleRate,
-            DurationSec = frames / (double)sampleRate,
+            DurationSec = samples.Length / (double)(channels * sampleRate),
             Segments = segments,
         };
-    }
-
-    /// <summary>Windowed-sinc resampler to 16 kHz mono. Blackman-windowed,
-    /// ~96 taps, normalised — adequate for speech (Whisper bandlimits
-    /// internally anyway).</summary>
-    public static float[] ResampleTo16k(float[] mono, int srcRate)
-    {
-        if (srcRate == WhisperSampleRate) return mono;
-        double ratio = (double)srcRate / WhisperSampleRate;
-        int outLen = Math.Max(1, (int)Math.Round(mono.Length / ratio));
-        var dst = new float[outLen];
-        const int half = 48;
-        double fc = Math.Min(1.0, (double)WhisperSampleRate / srcRate) * 0.95;
-
-        for (int i = 0; i < outLen; i++)
-        {
-            double pos = i * ratio;
-            int c = (int)Math.Floor(pos);
-            double sum = 0, wsum = 0;
-            int j0 = Math.Max(0, c - half), j1 = Math.Min(mono.Length - 1, c + half);
-            for (int j = j0; j <= j1; j++)
-            {
-                double d = (j - pos) * fc;
-                double sinc = Math.Abs(d) < 1e-9 ? 1.0 : Math.Sin(Math.PI * d) / (Math.PI * d);
-                double u = (j - c + half) / (double)(2 * half);
-                double win = 0.42 - 0.5 * Math.Cos(2 * Math.PI * u) + 0.08 * Math.Cos(4 * Math.PI * u);
-                double h = sinc * win;
-                if (Math.Abs(h) < 1e-5) continue;
-                sum += mono[j] * h;
-                wsum += h;
-            }
-            dst[i] = wsum > 1e-9 ? (float)(sum / wsum) : 0f;
-        }
-        return dst;
     }
 
     private static string ModelFileName(GgmlType type) => type switch

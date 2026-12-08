@@ -212,6 +212,7 @@ public sealed class RestorationPipeline
             (_options.Dehiss, "dehiss"),
             (_options.Dereverb, "dereverb"),
             (_options.VoiceIsolation, "voiceiso"),
+            (_options.NeuralDenoise, "neuraldenoise"),
             (_options.AdaptiveComb, "adaptivecomb"),
             (_options.WhisperBoost, "whisperboost"),
             (_options.BandwidthExtension, "bandwidthext"),
