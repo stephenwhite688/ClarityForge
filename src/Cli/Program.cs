@@ -21,7 +21,7 @@ namespace ClarityForge.Cli
         private static readonly HashSet<string> ChainNames = new(StringComparer.OrdinalIgnoreCase)
         {
             "declip", "declick", "decrackle", "dethump", "spectralrepair", "tonenotch", "dehum", "dehiss",
-            "dereverb", "voiceiso", "neuralden", "comb", "whisper", "bwext", "eqmatch", "loudness",
+            "dereverb", "voiceiso", "neuralden", "comb", "whisper", "bwext", "eqmatch", "loudness", "ambi",
         };
 
         private static readonly HashSet<string> ExtraNames = new(StringComparer.OrdinalIgnoreCase)
@@ -109,6 +109,7 @@ namespace ClarityForge.Cli
             ["bwext"] = nameof(RestorationOptions.BandwidthExtension),
             ["eqmatch"] = nameof(RestorationOptions.EqMatch),
             ["loudness"] = nameof(RestorationOptions.Loudness),
+            ["ambi"] = nameof(RestorationOptions.Ambisonics),
         };
 
         /// <summary>Parses flags into a RestorationOptions.</summary>
@@ -166,6 +167,7 @@ namespace ClarityForge.Cli
                 BandwidthExtension = On("bwext") ? new BandwidthExtensionProcessor() : null,
                 EqMatch = On("eqmatch") ? new EqMatchProcessor() : null,
                 Loudness = On("loudness") ? new LoudnessNormalizeProcessor() : null,
+                Ambisonics = On("ambi") ? new AmbisonicsProcessor() : null,
                 RunAuthenticityChecks = Extra("auth"),
                 WriteResidualBus = Extra("residual"),
                 ComputeStoi = Extra("stoi"),
@@ -181,7 +183,7 @@ namespace ClarityForge.Cli
                     {
                         "comb" => "adaptivecomb", "whisper" => "whisperboost",
                         "bwext" => "bandwidthext", "loudness" => "loudnorm",
-                        "neuralden" => "neuraldenoise", _ => s,
+                        "neuralden" => "neuraldenoise", "ambi" => "ambisonics", _ => s,
                     })
                     .ToArray(),
             };

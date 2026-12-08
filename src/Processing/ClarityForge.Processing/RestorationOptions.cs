@@ -48,6 +48,10 @@ public sealed class RestorationOptions
     /// <summary>Neural denoise (DPDFNet) settings, or null to skip.</summary>
     public NeuralDenoiseProcessor? NeuralDenoise { get; set; }
 
+    /// <summary>Ambisonics (FOA) decoder settings, or null to skip.
+    /// Requires 4-channel input.</summary>
+    public AmbisonicsProcessor? Ambisonics { get; set; }
+
     /// <summary>
     /// Bandwidth-extension (spectral folding) settings for band-limited
     /// sources, or null to skip.

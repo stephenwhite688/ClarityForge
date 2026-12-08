@@ -218,6 +218,7 @@ public sealed class RestorationPipeline
             (_options.BandwidthExtension, "bandwidthext"),
             (_options.EqMatch, "eqmatch"),
             (_options.Loudness, "loudnorm"),
+            (_options.Ambisonics, "ambisonics"),
         };
 
         if (_options.ChainOrder is { Count: > 0 } order)
