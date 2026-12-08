@@ -157,12 +157,12 @@ public partial class Form1 : Form
         // fixed 1560 window pushes the right-hand controls off-screen
         Width = Math.Min(1560, SystemInformation.WorkingArea.Width - 16);
         Height = Math.Min(900, SystemInformation.WorkingArea.Height - 16);
-        // floor so the top bar's fixed columns + transport always fit —
-        // but never larger than the work area itself, or a small display
-        // would get a window it can't fully show
+        // modest floor — the wrapping top bar reflows at any width, so the
+        // minimum only needs to keep the lanes/canvas usable; still clamped
+        // to the work area so small displays aren't overflowed
         MinimumSize = new Size(
-            Math.Min(1280, SystemInformation.WorkingArea.Width - 16),
-            Math.Min(700, SystemInformation.WorkingArea.Height - 16));
+            Math.Min(960, SystemInformation.WorkingArea.Width - 16),
+            Math.Min(640, SystemInformation.WorkingArea.Height - 16));
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(24, 25, 30);
         ForeColor = Color.Gainsboro;
@@ -181,8 +181,8 @@ public partial class Form1 : Form
     {
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(6) };
         _root = root;
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));   // top bar (2 rows)
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));   // evidence strip (wraps to 2 rows)
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));   // top bar — grows when controls wrap
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));   // evidence strip (wraps)
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // centre row
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));  // node graph
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));   // status
@@ -254,32 +254,24 @@ public partial class Form1 : Form
 
     private Control BuildTopBar()
     {
-        // two rows: main controls on top, options row below spanning full
-        // width — the old single row needed ~2000px and pushed buttons off-screen
-        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2, Padding = new Padding(0, 0, 14, 0) };
-        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 345));  // badge + Case ID + Examiner
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));  // track name — takes what's left
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));    // Case/Examiner moved next to badge
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));  // MASTER toggle
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 470));  // transport — sized to content so RUN sits by the dose readout
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 265));  // RUN / Batch / A-B
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));   // opts moved to row 2
+        // Resolution-independent: two auto-size rows of wrapping flow
+        // panels. Controls reflow onto extra lines when the window
+        // narrows — nothing clips off-screen at any display size.
+        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var badge = new Label { Text = "■", ForeColor = Color.FromArgb(80, 200, 120), AutoSize = true, Font = new Font("Segoe UI", 12f) };
-        badge.Text = "●";
-        // badge + Case ID share the left column.
-        // POSITION: column 0 of the top bar (Absolute 205px), vertically
-        // centred via Padding top=12 inside the 43px-tall top row.
-        // HEIGHT: default TextBox height (~23px); WIDTH forced to 100px.
-        // To move/resize: change idPanel.Padding (vertical), _caseId.Width,
-        // or the column-0 ColumnStyle width above.
-        var idPanel = new FlowLayoutPanel
+        var main = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false, Padding = new Padding(4, 6, 4, 0),
+            WrapContents = true, AutoSize = true, Padding = new Padding(4, 4, 14, 2),
+        };
+
+        var badge = new Label { Text = "●", ForeColor = Color.FromArgb(80, 200, 120), AutoSize = true, Font = new Font("Segoe UI", 12f) };
+        var idPanel = new FlowLayoutPanel
+        {
+            AutoSize = true, FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false, Padding = new Padding(0, 4, 0, 0),
         };
         idPanel.Controls.Add(badge);
         idPanel.Controls.Add(new Label
@@ -296,43 +288,42 @@ public partial class Form1 : Form
         });
         _examiner.Width = 95;
         idPanel.Controls.Add(_examiner);
-        bar.Controls.Add(idPanel, 0, 0);
+        main.Controls.Add(idPanel);
 
         var namePanel = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
-            WrapContents = false, Padding = new Padding(4, 3, 4, 0),
+            AutoSize = true, FlowDirection = FlowDirection.TopDown,
+            WrapContents = false, Padding = new Padding(8, 3, 4, 0),
         };
         namePanel.Controls.Add(_exhibitName);
         namePanel.Controls.Add(_hashBadge);
-        bar.Controls.Add(namePanel, 1, 0);
+        main.Controls.Add(namePanel);
 
-        // Examiner lives in the badge column too — no separate column
-
-        var togglePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 8, 4, 0) };
+        var togglePanel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(8, 4, 4, 0) };
         _masterToggle.Text = "MASTER (read-only)";
         togglePanel.Controls.Add(_masterToggle);
-        bar.Controls.Add(togglePanel, 4, 0);
+        main.Controls.Add(togglePanel);
 
-        var transport = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 6, 4, 0) };
+        var transport = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(8, 4, 4, 0) };
         transport.Controls.Add(_playButton);
         transport.Controls.Add(_stopButton);
         transport.Controls.Add(_deltaButton);
         transport.Controls.Add(_positionLabel);
         transport.Controls.Add(_doseBar);
         transport.Controls.Add(_doseLabel);
-        bar.Controls.Add(transport, 5, 0);
+        main.Controls.Add(transport);
 
-        var runPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 6, 4, 0) };
+        var runPanel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(8, 4, 4, 0) };
         _runButton.Click += RunClicked;
         _batchButton.Click += BatchClicked;
         _abButton.Click += AbClicked;
         runPanel.Controls.Add(_runButton);
         runPanel.Controls.Add(_batchButton);
         runPanel.Controls.Add(_abButton);
-        bar.Controls.Add(runPanel, 6, 0);
+        main.Controls.Add(runPanel);
+        bar.Controls.Add(main, 0, 0);
 
-        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 3, 4, 0) };
+        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true, Padding = new Padding(4, 3, 14, 4) };
         _stretchCheck.Text = "WSOLA";
         opts.Controls.Add(_stretchCheck);
         opts.Controls.Add(_stretchRate);
@@ -352,7 +343,6 @@ public partial class Form1 : Form
         opts.Controls.Add(_blindButton);
         _topOptions = opts;
         bar.Controls.Add(opts, 0, 1);
-        bar.SetColumnSpan(opts, 8);
         return bar;
     }
 
