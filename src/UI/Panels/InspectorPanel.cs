@@ -23,14 +23,14 @@ public sealed class InspectorPanel : Panel
     {
         Dock = DockStyle.Fill, Multiline = true,
         ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 8.5f),
-        BackColor = Color.FromArgb(20, 21, 26), ForeColor = Color.Gainsboro,
+        BackColor = Color.FromArgb(30, 32, 40), ForeColor = Color.Gainsboro,
         BorderStyle = BorderStyle.None,
     };
 
     // Presets tab
     public readonly ListBox PresetList = new()
     {
-        Dock = DockStyle.Fill, BackColor = Color.FromArgb(20, 21, 26),
+        Dock = DockStyle.Fill, BackColor = Color.FromArgb(30, 32, 40),
         ForeColor = Color.Gainsboro, BorderStyle = BorderStyle.None,
     };
     public readonly Button PresetSave = new() { Text = "Save current…", AutoSize = true };
@@ -50,7 +50,7 @@ public sealed class InspectorPanel : Panel
     {
         Dock = DockStyle.Bottom, Height = 56, Multiline = true,
         ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 9.5f),
-        BackColor = Color.FromArgb(24, 25, 30), ForeColor = Color.Gainsboro,
+        BackColor = Color.FromArgb(30, 32, 40), ForeColor = Color.Gainsboro,
         BorderStyle = BorderStyle.FixedSingle,
     };
     public readonly Button CopilotSend = new() { Text = "Ask", AutoSize = true };
@@ -61,7 +61,7 @@ public sealed class InspectorPanel : Panel
     private readonly ListBox _tabList = new()
     {
         Dock = DockStyle.Left, Width = 74, IntegralHeight = false,
-        BackColor = Color.FromArgb(16, 17, 21), ForeColor = Color.Gainsboro,
+        BackColor = Color.FromArgb(20, 21, 26), ForeColor = Color.Gainsboro,
         BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 8.5f),
     };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill };
@@ -82,11 +82,11 @@ public sealed class InspectorPanel : Panel
     public InspectorPanel()
     {
         Dock = DockStyle.Fill;
-        BackColor = Color.FromArgb(18, 19, 24);
+        BackColor = Color.FromArgb(24, 25, 30);
         ForeColor = Color.Gainsboro;
 
         _tabList.SelectedIndexChanged += OnTabSelected;
-        _pageHost.BackColor = Color.FromArgb(18, 19, 24);
+        _pageHost.BackColor = Color.FromArgb(24, 25, 30);
         // fill host first, sidebar second → sidebar takes the left edge
         Controls.Add(_pageHost);
         Controls.Add(_tabList);
@@ -105,7 +105,7 @@ public sealed class InspectorPanel : Panel
         };
         copilotBar.Controls.AddRange(new Control[]
             { CopilotSend, CopilotSummarise, CopilotSearch, CopilotClear });
-        var copilotPage = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 19, 24) };
+        var copilotPage = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 25, 30) };
         CopilotOutput.Dock = DockStyle.Fill;
         CopilotInput.Dock = DockStyle.Bottom;
         copilotPage.Controls.Add(CopilotOutput);
@@ -119,7 +119,7 @@ public sealed class InspectorPanel : Panel
             WrapContents = false, Padding = new Padding(2),
         };
         presetBar.Controls.AddRange(new Control[] { PresetSave, PresetLoad, PresetDelete, PresetRefresh });
-        var presetPage = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 19, 24) };
+        var presetPage = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 25, 30) };
         PresetList.Dock = DockStyle.Fill;
         presetPage.Controls.Add(PresetList);
         presetPage.Controls.Add(presetBar);
@@ -141,7 +141,7 @@ public sealed class InspectorPanel : Panel
 
     private void AddPage(string title, Control content)
     {
-        var page = new Panel { BackColor = Color.FromArgb(18, 19, 24) };
+        var page = new Panel { BackColor = Color.FromArgb(24, 25, 30) };
         // store the title for title-based selection
         page.Tag = title;
         content.Dock = DockStyle.Fill;
@@ -186,7 +186,7 @@ public sealed class InspectorPanel : Panel
     {
         Dock = DockStyle.Fill, Multiline = true, ReadOnly = true,
         ScrollBars = ScrollBars.Both, Font = new Font("Consolas", 9f),
-        BackColor = Color.FromArgb(24, 25, 30), ForeColor = Color.Gainsboro,
+        BackColor = Color.FromArgb(30, 32, 40), ForeColor = Color.Gainsboro,
         BorderStyle = BorderStyle.None,
     };
 

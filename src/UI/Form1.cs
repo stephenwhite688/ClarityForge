@@ -96,6 +96,7 @@ public partial class Form1 : Form
     private readonly Button _subButton = new() { Text = "Sub ÷1", AutoSize = true };
     private readonly Button _transcribeButton = new() { Text = "TRANSCRIBE", AutoSize = true };
     private readonly Button _reportButton = new() { Text = "REPORT", AutoSize = true };
+    private readonly Button _inspectButton = new() { Text = "INSPECT", AutoSize = true };
     private CopilotService? _copilot;
     private TranscriptResult? _lastTranscript;
     private readonly object _doseGate = new();
@@ -208,10 +209,11 @@ public partial class Form1 : Form
 
         var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 330));
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));  // inspector hidden until toggled
         _nodes.Dock = DockStyle.Fill;
         bottom.Controls.Add(_nodes, 0, 0);
         _inspector.Dock = DockStyle.Fill;
+        _inspector.Visible = false;   // hidden until INSPECT / a report is requested
         bottom.Controls.Add(_inspector, 1, 0);
         _bottomPanel = bottom;
         root.Controls.Add(bottom, 0, 3);
@@ -319,6 +321,8 @@ public partial class Form1 : Form
         strip.Controls.Add(_transcribeButton);
         _reportButton.Click += (_, _) => SelectInspectorTab("Report");
         strip.Controls.Add(_reportButton);
+        _inspectButton.Click += (_, _) => ToggleInspector();
+        strip.Controls.Add(_inspectButton);
         _fieldPad.FieldChanged += (b, w) =>
         {
             _fieldNode.Balance = b;
@@ -2010,8 +2014,29 @@ public partial class Form1 : Form
         _ => v?.ToString() ?? "-",
     };
 
+    /// <summary>Shows/hides the inspector dock; collapsing it gives the
+    /// node graph the full width again.</summary>
+    private void ToggleInspector()
+    {
+        bool show = !_inspector.Visible;
+        _inspector.Visible = show;
+        if (_bottomPanel != null)
+            _bottomPanel.ColumnStyles[1].Width = show ? 330 : 0;
+        _inspectButton.Text = show ? "HIDE»" : "INSPECT";
+        _inspector.AppendAudit($"inspector {(show ? "shown" : "hidden")}");
+    }
+
+    private void EnsureInspectorVisible()
+    {
+        if (!_inspector.Visible) ToggleInspector();
+    }
+
     /// <summary>Selects an inspector page by tab title.</summary>
-    private void SelectInspectorTab(string title) => _inspector.SelectTabByTitle(title);
+    private void SelectInspectorTab(string title)
+    {
+        EnsureInspectorVisible();
+        _inspector.SelectTabByTitle(title);
+    }
 
     private void ShowReport(ForensicReport r)
     {
@@ -2061,6 +2086,7 @@ public partial class Form1 : Form
         sb.AppendLine($"report json: {Path.ChangeExtension(r.OutputPath, null)}.forensic.json");
         sb.AppendLine($"dossier:    {Path.ChangeExtension(Path.ChangeExtension(r.OutputPath, null) + ".forensic.json", ".dossier.html")}");
         _inspector.SetReport(sb.ToString());
+        SelectInspectorTab("Report");
     }
 
     private static void Row(System.Text.StringBuilder sb, string label,
