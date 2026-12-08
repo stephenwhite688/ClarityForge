@@ -170,7 +170,7 @@ public partial class Form1 : Form
     {
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(6) };
         _root = root;
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));   // top bar (2 rows)
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));   // top bar (2 rows)
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));   // evidence strip (wraps to 2 rows)
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // centre row
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));  // node graph
@@ -246,8 +246,8 @@ public partial class Form1 : Form
         // two rows: main controls on top, options row below spanning full
         // width — the old single row needed ~2000px and pushed buttons off-screen
         var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2 };
-        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
-        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
+        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
@@ -264,7 +264,7 @@ public partial class Form1 : Form
         var namePanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
-            WrapContents = false, Padding = new Padding(4, 8, 4, 0),
+            WrapContents = false, Padding = new Padding(4, 3, 4, 0),
         };
         namePanel.Controls.Add(_exhibitName);
         namePanel.Controls.Add(_hashBadge);
@@ -296,7 +296,7 @@ public partial class Form1 : Form
         runPanel.Controls.Add(_abButton);
         bar.Controls.Add(runPanel, 6, 0);
 
-        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 8, 4, 0) };
+        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 3, 4, 0) };
         _stretchCheck.Text = "WSOLA";
         opts.Controls.Add(_stretchCheck);
         opts.Controls.Add(_stretchRate);
