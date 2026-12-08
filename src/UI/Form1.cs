@@ -29,18 +29,18 @@ public partial class Form1 : Form
 {
     // ---------- top bar ----------
     private readonly Label _exhibitName = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 10f) };
-    private readonly Label _hashBadge = new() { AutoSize = true, ForeColor = Color.FromArgb(120, 230, 160) };
+    private readonly Label _hashBadge = new() { AutoSize = true, ForeColor = Color.FromArgb(120, 230, 160), Margin = new Padding(10, 0, 0, 0) };
     private readonly TextBox _caseId = new() { Width = 110 };
     private readonly TextBox _examiner = new() { Width = 110 };
     private readonly CheckBox _masterToggle = new() { Text = "MASTER (read-only)", AutoSize = true };
-    private readonly Button _playButton = new() { Text = "Play", Width = 60, Margin = new Padding(1) };
-    private readonly Button _stopButton = new() { Text = "Stop", Width = 52, Margin = new Padding(1) };
+    private readonly Button _playButton = new() { Text = "Play", Width = 60, Height = 26, Margin = new Padding(1) };
+    private readonly Button _stopButton = new() { Text = "Stop", Width = 52, Height = 26, Margin = new Padding(1) };
     private readonly Button _deltaButton = new() { Text = "Δ Residual", Width = 86, FlatStyle = FlatStyle.Flat };
     private readonly Label _positionLabel = new() { AutoSize = true, Font = new Font("Consolas", 10f, FontStyle.Bold), ForeColor = Color.FromArgb(120, 220, 255) };
-    private readonly Button _runButton = new() { Text = "RUN", Width = 84, Margin = new Padding(1), Height = 30, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(30, 90, 160), ForeColor = Color.White };
-    private readonly Button _batchButton = new() { Text = "Batch…", Width = 70, Height = 30 };
-    private readonly Button _abButton = new() { Text = "A/B: Before", Width = 96, Margin = new Padding(1), Height = 30, FlatStyle = FlatStyle.Flat };
-    private readonly Button _blindButton = new() { Text = "BLIND", Width = 70, Height = 30, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(120, 40, 40), ForeColor = Color.White };
+    private readonly Button _runButton = new() { Text = "RUN", Width = 84, Margin = new Padding(1), Height = 26, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(30, 90, 160), ForeColor = Color.White };
+    private readonly Button _batchButton = new() { Text = "Batch…", Width = 70, Height = 26 };
+    private readonly Button _abButton = new() { Text = "A/B: Before", Width = 96, Margin = new Padding(1), Height = 26, FlatStyle = FlatStyle.Flat };
+    private readonly Button _blindButton = new() { Text = "BLIND", Width = 70, Height = 26, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(120, 40, 40), ForeColor = Color.White };
 
     // ---------- blind mode (bias elimination) ----------
     private bool _blindMode;
@@ -261,7 +261,11 @@ public partial class Form1 : Form
         badge.Text = "●";
         bar.Controls.Add(badge, 0, 0);
 
-        var namePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        var namePanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false, Padding = new Padding(4, 12, 4, 0),
+        };
         namePanel.Controls.Add(_exhibitName);
         namePanel.Controls.Add(_hashBadge);
         bar.Controls.Add(namePanel, 1, 0);
@@ -269,12 +273,12 @@ public partial class Form1 : Form
         AddLabeled(bar, "Case ID", _caseId, 2);
         AddLabeled(bar, "Examiner", _examiner, 3);
 
-        var togglePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
+        var togglePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 14, 4, 0) };
         _masterToggle.Text = "MASTER (read-only)";
         togglePanel.Controls.Add(_masterToggle);
         bar.Controls.Add(togglePanel, 4, 0);
 
-        var transport = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
+        var transport = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 10, 4, 0) };
         transport.Controls.Add(_playButton);
         transport.Controls.Add(_stopButton);
         transport.Controls.Add(_deltaButton);
@@ -283,7 +287,7 @@ public partial class Form1 : Form
         transport.Controls.Add(_doseLabel);
         bar.Controls.Add(transport, 5, 0);
 
-        var runPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
+        var runPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 10, 4, 0) };
         _runButton.Click += RunClicked;
         _batchButton.Click += BatchClicked;
         _abButton.Click += AbClicked;
@@ -292,7 +296,7 @@ public partial class Form1 : Form
         runPanel.Controls.Add(_abButton);
         bar.Controls.Add(runPanel, 6, 0);
 
-        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
+        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 8, 4, 0) };
         _stretchCheck.Text = "WSOLA";
         opts.Controls.Add(_stretchCheck);
         opts.Controls.Add(_stretchRate);
@@ -402,8 +406,17 @@ public partial class Form1 : Form
 
     private static void AddLabeled(TableLayoutPanel parent, string label, Control ctl, int col)
     {
-        var p = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        p.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Color.Gray, Font = new Font("Segoe UI", 7.5f) });
+        // single-line label + control, vertically centred in the row
+        var p = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false, Padding = new Padding(4, 14, 4, 0),
+        };
+        p.Controls.Add(new Label
+        {
+            Text = label, AutoSize = true, ForeColor = Color.Gray,
+            Font = new Font("Segoe UI", 7.5f), Padding = new Padding(0, 5, 4, 0),
+        });
         ctl.Dock = DockStyle.None;
         p.Controls.Add(ctl);
         parent.Controls.Add(p, col, 0);
