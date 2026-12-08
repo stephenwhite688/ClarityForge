@@ -259,7 +259,12 @@ public partial class Form1 : Form
 
         var badge = new Label { Text = "■", ForeColor = Color.FromArgb(80, 200, 120), AutoSize = true, Font = new Font("Segoe UI", 12f) };
         badge.Text = "●";
-        // badge + Case ID share the left column
+        // badge + Case ID share the left column.
+        // POSITION: column 0 of the top bar (Absolute 205px), vertically
+        // centred via Padding top=12 inside the 43px-tall top row.
+        // HEIGHT: default TextBox height (~23px); WIDTH forced to 100px.
+        // To move/resize: change idPanel.Padding (vertical), _caseId.Width,
+        // or the column-0 ColumnStyle width above.
         var idPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight,
