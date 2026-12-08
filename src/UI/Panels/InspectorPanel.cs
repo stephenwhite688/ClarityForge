@@ -38,6 +38,20 @@ public sealed class InspectorPanel : TabControl
     // Transcript tab — interactive word-timestamped view
     public readonly Controls.TranscriptView Transcript = new();
 
+    // Copilot tab — tier-2 assistive LLM (output is NOT evidence)
+    public readonly TextBox CopilotOutput = MakeLog();
+    public readonly TextBox CopilotInput = new()
+    {
+        Dock = DockStyle.Bottom, Height = 56, Multiline = true,
+        ScrollBars = ScrollBars.Vertical, Font = new Font("Consolas", 9.5f),
+        BackColor = Color.FromArgb(24, 25, 30), ForeColor = Color.Gainsboro,
+        BorderStyle = BorderStyle.FixedSingle,
+    };
+    public readonly Button CopilotSend = new() { Text = "Ask", AutoSize = true };
+    public readonly Button CopilotSummarise = new() { Text = "Summarise transcript", AutoSize = true };
+    public readonly Button CopilotSearch = new() { Text = "Find in transcript", AutoSize = true };
+    public readonly Button CopilotClear = new() { Text = "Clear", AutoSize = true };
+
     public InspectorPanel()
     {
         Dock = DockStyle.Fill;
@@ -51,6 +65,25 @@ public sealed class InspectorPanel : TabControl
         AddTab("Params", Params);
         AddTab("Vowel", Vowel);
         AddTab("Transcript", Transcript);
+
+        var copilotBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom, Height = 30, FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false, Padding = new Padding(2),
+        };
+        copilotBar.Controls.AddRange(new Control[]
+            { CopilotSend, CopilotSummarise, CopilotSearch, CopilotClear });
+        var copilotPage = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(18, 19, 24) };
+        CopilotOutput.Dock = DockStyle.Fill;
+        CopilotInput.Dock = DockStyle.Bottom;
+        copilotPage.Controls.Add(CopilotOutput);
+        copilotPage.Controls.Add(CopilotInput);
+        copilotPage.Controls.Add(copilotBar);
+        TabPages.Add(new TabPage("Copilot")
+        {
+            BackColor = Color.FromArgb(18, 19, 24),
+            Controls = { copilotPage },
+        });
 
         var presetBar = new FlowLayoutPanel
         {

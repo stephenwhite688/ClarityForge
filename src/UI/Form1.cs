@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using ClarityForge.Processing;
+using ClarityForge.Processing.LLM;
 using ClarityForge.Processing.Processors;
 using ClarityForge.UI.Audio;
 using ClarityForge.UI.Controls;
@@ -94,6 +95,8 @@ public partial class Form1 : Form
     private readonly Label _doseLabel = new() { Text = "dose —", AutoSize = true, ForeColor = Color.FromArgb(150, 160, 175), Padding = new Padding(4, 4, 0, 0) };
     private readonly Button _subButton = new() { Text = "Sub ÷1", AutoSize = true };
     private readonly Button _transcribeButton = new() { Text = "TRANSCRIBE", AutoSize = true };
+    private CopilotService? _copilot;
+    private TranscriptResult? _lastTranscript;
     private readonly object _doseGate = new();
     private double _doseEnergy;
     private long _doseCount;
@@ -465,6 +468,10 @@ public partial class Form1 : Form
         _inspector.PresetLoad.Click += PresetLoadClicked;
         _inspector.PresetDelete.Click += PresetDeleteClicked;
         _inspector.PresetRefresh.Click += (_, _) => RefreshPresetList();
+        _inspector.CopilotSend.Click += CopilotSendClicked;
+        _inspector.CopilotSummarise.Click += CopilotSummariseClicked;
+        _inspector.CopilotSearch.Click += CopilotSearchClicked;
+        _inspector.CopilotClear.Click += (_, _) => _inspector.CopilotOutput.Clear();
         RefreshPresetList();
     }
 
@@ -1424,6 +1431,7 @@ public partial class Form1 : Form
                 .Select(s => new SpeakerAttribution.AttributedSegment(s, null, 0))
                 .ToList();
             _inspector.Transcript.SetData(viewSegs, result.Words);
+            _lastTranscript = result;
             _inspector.SelectTab(_inspector.TabPages
                 .Cast<TabPage>().FirstOrDefault(t => t.Text == "Transcript")!);
             _inspector.AppendAudit($"transcript: {result.Segments.Count} segments / " +
@@ -1436,6 +1444,86 @@ public partial class Form1 : Form
             _status.Text = $"Transcription failed: {ex.Message}";
         }
         finally { _transcribeButton.Enabled = true; }
+    }
+
+    // ---------- copilot (tier-2 assistive — output is NOT evidence) ----------
+
+    private async void CopilotSendClicked(object? s, EventArgs e)
+    {
+        var q = _inspector.CopilotInput.Text.Trim();
+        if (q.Length == 0) return;
+        _inspector.CopilotInput.Clear();
+        await RunCopilotAsync($"Question: {q}", $"ask: {q}");
+    }
+
+    private async void CopilotSummariseClicked(object? s, EventArgs e)
+    {
+        if (_lastTranscript is null)
+        { _status.Text = "Transcribe an exhibit first"; return; }
+        var text = _lastTranscript.PlainText;
+        if (text.Length > 12000) text = text[..12000] + "\n[…truncated…]";
+        await RunCopilotAsync(
+            "Summarise the following forensic transcript as concise bullet " +
+            "points. Preserve speaker attributions and flag anything that " +
+            "looks like a factual claim needing verification.\n\n" + text,
+            "summarise transcript");
+    }
+
+    /// <summary>Deterministic transcript search — no LLM involved.</summary>
+    private void CopilotSearchClicked(object? s, EventArgs e)
+    {
+        var q = _inspector.CopilotInput.Text.Trim();
+        if (q.Length == 0 || _lastTranscript is null)
+        { _status.Text = "Enter a search term (transcribe first)"; return; }
+        var terms = q.ToLowerInvariant()
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var hits = _lastTranscript.Segments
+            .Where(seg => terms.Any(t =>
+                seg.Text.ToLowerInvariant().Contains(t)))
+            .Take(50).ToList();
+        var sb = new StringBuilder();
+        sb.AppendLine($"── transcript search: \"{q}\" — {hits.Count} hit(s) ──");
+        foreach (var seg in hits)
+            sb.AppendLine($"[{seg.StartSec,8:F2}s] {seg.Text}");
+        _inspector.CopilotOutput.AppendText(sb.ToString());
+        _inspector.AppendAudit($"copilot search: \"{q}\" -> {hits.Count} hits");
+    }
+
+    private async Task RunCopilotAsync(string prompt, string auditDesc)
+    {
+        try
+        {
+            _status.Text = "Copilot: preparing…";
+            _copilot ??= await CopilotService.GetAsync(
+                new Progress<string>(m => BeginInvoke(() => _status.Text = m)));
+            _inspector.CopilotOutput.AppendText(
+                "\n── AI assistive note (not evidence) ──\nCopilot: ");
+            var pending = new StringBuilder();
+            await foreach (var tok in _copilot.ChatAsync(prompt))
+            {
+                pending.Append(tok);
+                if (pending.Length >= 40)
+                {
+                    var chunk = pending.ToString(); pending.Clear();
+                    BeginInvoke(() => _inspector.CopilotOutput.AppendText(chunk));
+                    await Task.Delay(1);
+                }
+            }
+            if (pending.Length > 0)
+            {
+                var chunk = pending.ToString();
+                BeginInvoke(() => _inspector.CopilotOutput.AppendText(chunk));
+            }
+            BeginInvoke(() => _inspector.CopilotOutput.AppendText("\n\n"));
+            _inspector.AppendAudit(
+                $"copilot ({_copilot.ModelName}): {auditDesc}");
+            _status.Text = "Copilot ready";
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"Copilot failed: {ex.Message}";
+            _inspector.AppendAudit($"copilot error: {ex.Message}");
+        }
     }
 
     private void UpdateTransport()
