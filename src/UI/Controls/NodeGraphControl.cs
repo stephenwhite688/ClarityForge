@@ -32,14 +32,16 @@ public sealed class NodeGraphControl : Control
     private int _nodeW = 150, _nodeH = 64, _gap = 26, _rowGap = 14;
     private const int MinNodeW = 88;
 
-    /// <summary>Columns that fit at readable width; nodes wrap into rows
-    /// so the whole chain stays on screen.</summary>
+    /// <summary>Columns per row — fills width first, then balances so rows
+    /// are even (18 nodes → 9+9, not 11+7).</summary>
     private int Cols
     {
         get
         {
             if (_nodes.Count == 0 || Width <= 0) return Math.Max(1, _nodes.Count);
-            return Math.Clamp((Width - _gap) / (MinNodeW + _gap), 1, _nodes.Count);
+            int maxCols = Math.Clamp((Width - _gap) / (MinNodeW + _gap), 1, _nodes.Count);
+            int rows = (_nodes.Count + maxCols - 1) / maxCols;
+            return (_nodes.Count + rows - 1) / rows;
         }
     }
 
