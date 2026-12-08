@@ -29,18 +29,57 @@ public sealed class NodeGraphControl : Control
     public event Action? ChainReordered;
 
     private readonly List<NodeInfo> _nodes = new();
-    private int _nodeW = 150, _nodeH = 64, _gap = 26;
+    private int _nodeW = 150, _nodeH = 64, _gap = 26, _rowGap = 14;
+    private const int MinNodeW = 88;
 
-    /// <summary>Effective node width — shrinks to fit all nodes on screen
-    /// (min 80px), scrolls only when even that can't fit.</summary>
+    /// <summary>Columns that fit at readable width; nodes wrap into rows
+    /// so the whole chain stays on screen.</summary>
+    private int Cols
+    {
+        get
+        {
+            if (_nodes.Count == 0 || Width <= 0) return Math.Max(1, _nodes.Count);
+            return Math.Clamp((Width - _gap) / (MinNodeW + _gap), 1, _nodes.Count);
+        }
+    }
+
+    private int Rows => _nodes.Count == 0 ? 0 : (_nodes.Count + Cols - 1) / Cols;
+
+    /// <summary>Effective node height — shrinks if many rows are needed.</summary>
+    private int NodeH
+    {
+        get
+        {
+            if (Rows == 0 || Height <= 0) return _nodeH;
+            return Math.Clamp((Height - 16 - _rowGap * (Rows - 1)) / Rows, 40, _nodeH);
+        }
+    }
+
+    /// <summary>Effective node width — fills the columns evenly.</summary>
     private int NodeW
     {
         get
         {
             if (_nodes.Count == 0 || Width <= 0) return _nodeW;
-            int slot = (Width - _gap * (_nodes.Count + 1)) / _nodes.Count;
-            return Math.Clamp(slot, 80, _nodeW);
+            int cols = Cols;
+            return Math.Clamp((Width - _gap * (cols + 1)) / cols, 70, _nodeW);
         }
+    }
+
+    private int BlockTop
+    {
+        get
+        {
+            int total = Rows * NodeH + Math.Max(0, Rows - 1) * _rowGap;
+            return Math.Max(4, (Height - total) / 2);
+        }
+    }
+
+    private Rectangle SlotRect(int i)
+    {
+        int c = i % Cols, r = i / Cols;
+        return new Rectangle(_gap + c * (NodeW + _gap) - _scrollX,
+            BlockTop + r * (NodeH + _rowGap), NodeW, NodeH);
     }
     private int _scrollX;
     private bool _dragging;
@@ -91,7 +130,7 @@ public sealed class NodeGraphControl : Control
 
     public bool IsEnabled(string key) => _nodes.Find(x => x.Key == key)?.Enabled ?? false;
 
-    private int ContentWidth => _nodes.Count * (NodeW + _gap) + _gap;
+    private int ContentWidth => Cols * (NodeW + _gap) + _gap;
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -99,32 +138,31 @@ public sealed class NodeGraphControl : Control
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         g.Clear(BackColor);
 
-        int x = _gap - _scrollX;
-        int y0 = Math.Max(8, (Height - _nodeH) / 2);   // centre the strip vertically
         NodeInfo? prev = null;
-        foreach (var n in _nodes)
+        int prevIdx = -1;
+        for (int i = 0; i < _nodes.Count; i++)
         {
-            var rect = new Rectangle(x, y0, NodeW, _nodeH);
+            var n = _nodes[i];
+            var rect = SlotRect(i);
             DrawNode(g, n, rect);
-            if (prev != null)
+            // patch cable only between horizontally adjacent nodes (same row)
+            if (prev != null && i % Cols != 0 && prevIdx == i - 1)
             {
-                // patch cable: bezier between nodes — x0 is the PREVIOUS
-                // node's right edge (current x minus the gap), x1 this node's left
-                int x0 = x - _gap, x1 = x;
-                int y = y0 + _nodeH / 2;
+                int x0 = rect.Left - _gap, x1 = rect.Left;
+                int y = rect.Top + rect.Height / 2;
                 using var cablePen = new Pen(n.Enabled ? Color.FromArgb(60, 140, 200) : Color.FromArgb(50, 55, 65), 2f);
                 g.DrawBezier(cablePen, x0, y, x0 + _gap / 2, y, x1 - _gap / 2, y, x1, y);
             }
             prev = n;
-            x += NodeW + _gap;
+            prevIdx = i;
         }
 
-        // insertion indicator while reordering
-        if (_nodeDragging && _dropIndex >= 0)
+        // insertion indicator while reordering — outline the target slot
+        if (_nodeDragging && _dropIndex >= 0 && _dropIndex < _nodes.Count)
         {
-            int bx = _gap + _dropIndex * (NodeW + _gap) - _scrollX;
+            var r = SlotRect(_dropIndex);
             using var pen = new Pen(Color.FromArgb(120, 220, 255), 2f) { DashStyle = DashStyle.Dash };
-            g.DrawLine(pen, bx - _gap / 2, 6, bx - _gap / 2, Height - 6);
+            g.DrawRectangle(pen, r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4);
         }
 
         // right-edge fade hint if scrollable
@@ -204,7 +242,7 @@ public sealed class NodeGraphControl : Control
         base.OnMouseMove(e);
         if (_nodeDragging)
         {
-            _dropIndex = DropIndexAt(e.X);
+            _dropIndex = DropIndexAt(e.X, e.Y);
             Cursor = Cursors.SizeWE;
             Invalidate();
         }
@@ -212,7 +250,7 @@ public sealed class NodeGraphControl : Control
                  Math.Abs(e.X - _pressPos.X) + Math.Abs(e.Y - _pressPos.Y) > 5)
         {
             _nodeDragging = true;
-            _dropIndex = DropIndexAt(e.X);
+            _dropIndex = DropIndexAt(e.X, e.Y);
             Cursor = Cursors.SizeWE;
             Invalidate();
         }
@@ -251,12 +289,15 @@ public sealed class NodeGraphControl : Control
         Invalidate();
     }
 
-    /// <summary>Insertion slot (0..count) under content x, centre-based.</summary>
-    private int DropIndexAt(int viewX)
+    /// <summary>Insertion slot under the cursor — maps view position to the
+    /// nearest grid cell's flat node index.</summary>
+    private int DropIndexAt(int viewX, int viewY)
     {
-        double cx = viewX + _scrollX;
-        int idx = (int)Math.Floor((cx - _gap - NodeW / 2.0) / (NodeW + _gap)) + 1;
-        return Math.Clamp(idx, 0, _nodes.Count);
+        int col = (int)Math.Floor((viewX + _scrollX - _gap) / (double)(NodeW + _gap));
+        int row = (int)Math.Floor((viewY - BlockTop) / (double)(NodeH + _rowGap));
+        col = Math.Clamp(col, 0, Cols - 1);
+        row = Math.Clamp(row, 0, Math.Max(0, Rows - 1));
+        return Math.Clamp(row * Cols + col, 0, _nodes.Count);
     }
 
     private void CommitReorder()
@@ -273,13 +314,8 @@ public sealed class NodeGraphControl : Control
 
     private int HitNode(int x, int y)
     {
-        int nx = x + _scrollX - _gap;
-        if (nx < 0) return -1;
-        int idx = nx / (NodeW + _gap);
-        int within = nx % (NodeW + _gap);
-        if (idx >= _nodes.Count || within > NodeW) return -1;
-        int y0 = Math.Max(8, (Height - _nodeH) / 2);
-        if (y < y0 || y > y0 + _nodeH) return -1;
-        return idx;
+        for (int i = 0; i < _nodes.Count; i++)
+            if (SlotRect(i).Contains(x, y)) return i;
+        return -1;
     }
 }
