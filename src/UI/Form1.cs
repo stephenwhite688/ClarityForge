@@ -410,12 +410,12 @@ public partial class Form1 : Form
         var p = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false, Padding = new Padding(4, 7, 4, 0),
+            WrapContents = false, Padding = new Padding(0, 7, 4, 0),
         };
         p.Controls.Add(new Label
         {
             Text = label, AutoSize = true, ForeColor = Color.Gray,
-            Font = new Font("Segoe UI", 7.5f), Padding = new Padding(0, 5, 4, 0),
+            Font = new Font("Segoe UI", 7.5f), Padding = new Padding(0, 5, 0, 0),
         });
         ctl.Dock = DockStyle.None;
         p.Controls.Add(ctl);
