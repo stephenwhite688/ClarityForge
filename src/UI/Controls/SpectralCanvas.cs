@@ -639,20 +639,31 @@ public sealed class SpectralCanvas : Control
             {
                 var b = new Button { Text = label, AutoSize = true, Margin = new Padding(2), FlatStyle = FlatStyle.Flat, ForeColor = Color.Gainsboro };
                 var a = action;
-                b.Click += (_, _) => { ActionRequested?.Invoke(info, a); _hud?.Hide(); };
+                // use _currentSelection at click time — the HUD is created once
+                // but selections change; captured `info` would go stale and
+                // edits would hit the FIRST region ever selected
+                b.Click += (_, _) =>
+                {
+                    if (_currentSelection is { } sel) ActionRequested?.Invoke(sel, a);
+                    _hud?.Hide();
+                };
                 flow.Controls.Add(b);
             }
-            Button MkHudButton(string text, CanvasAction act, SelectionInfo sel)
+            Button MkHudButton(string text, CanvasAction act)
             {
                 var bb = new Button { Text = text, AutoSize = true, Margin = new Padding(2), FlatStyle = FlatStyle.Flat, ForeColor = Color.FromArgb(255, 190, 120) };
-                bb.Click += (_, _) => { ActionRequested?.Invoke(sel, act); _hud?.Hide(); };
+                bb.Click += (_, _) =>
+                {
+                    if (_currentSelection is { } sel) ActionRequested?.Invoke(sel, act);
+                    _hud?.Hide();
+                };
                 return bb;
             }
             _hud.Controls.Add(flow);
 
             // comb-brush actions — visible only while a comb f0 is set
-            _hudCombAtten = MkHudButton("Comb −12 dB", CanvasAction.CombAtten, info);
-            _hudCombBoost = MkHudButton("Comb +6 dB", CanvasAction.CombBoost, info);
+            _hudCombAtten = MkHudButton("Comb −12 dB", CanvasAction.CombAtten);
+            _hudCombBoost = MkHudButton("Comb +6 dB", CanvasAction.CombBoost);
             flow.Controls.Add(_hudCombAtten);
             flow.Controls.Add(_hudCombBoost);
             _hudCombAtten.Visible = _hudCombBoost.Visible = _combF0 > 0;
@@ -666,8 +677,10 @@ public sealed class SpectralCanvas : Control
         // position near selection centre
         int cx = SecToX((info.StartSec + info.EndSec) / 2);
         int cy = FreqToY((info.FreqLowHz + info.FreqHighHz) / 2);
-        _hud.Location = new Point(Math.Clamp(cx - _hud.Width / 2, 4, Math.Max(4, Width - _hud.Width - 4)),
-            Math.Clamp(cy + 10, 4, Math.Max(4, Height - _hud.Height - 4)));
+        // PreferredSize — Width/Height aren't reliable until after first layout
+        var psz = _hud.PreferredSize;
+        _hud.Location = new Point(Math.Clamp(cx - psz.Width / 2, 4, Math.Max(4, Width - psz.Width - 4)),
+            Math.Clamp(cy + 10, 4, Math.Max(4, Height - psz.Height - 4)));
         _hud.Visible = true;
         _hud.BringToFront();
     }
