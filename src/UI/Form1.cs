@@ -253,8 +253,8 @@ public partial class Form1 : Form
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));    // Case ID moved next to badge
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 290));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 255));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));   // opts moved to row 2
 
         var badge = new Label { Text = "■", ForeColor = Color.FromArgb(80, 200, 120), AutoSize = true, Font = new Font("Segoe UI", 12f) };
@@ -268,7 +268,7 @@ public partial class Form1 : Form
         var idPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false, Padding = new Padding(4, 12, 4, 0),
+            WrapContents = false, Padding = new Padding(4, 6, 4, 0),
         };
         idPanel.Controls.Add(badge);
         idPanel.Controls.Add(new Label
@@ -291,12 +291,12 @@ public partial class Form1 : Form
 
         AddLabeled(bar, "Examiner", _examiner, 3);
 
-        var togglePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 8, 4, 0) };
+        var togglePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 8, 4, 0) };
         _masterToggle.Text = "MASTER (read-only)";
         togglePanel.Controls.Add(_masterToggle);
         bar.Controls.Add(togglePanel, 4, 0);
 
-        var transport = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 6, 4, 0) };
+        var transport = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 6, 4, 0) };
         transport.Controls.Add(_playButton);
         transport.Controls.Add(_stopButton);
         transport.Controls.Add(_deltaButton);
@@ -305,7 +305,7 @@ public partial class Form1 : Form
         transport.Controls.Add(_doseLabel);
         bar.Controls.Add(transport, 5, 0);
 
-        var runPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 6, 4, 0) };
+        var runPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 6, 4, 0) };
         _runButton.Click += RunClicked;
         _batchButton.Click += BatchClicked;
         _abButton.Click += AbClicked;
@@ -314,7 +314,7 @@ public partial class Form1 : Form
         runPanel.Controls.Add(_abButton);
         bar.Controls.Add(runPanel, 6, 0);
 
-        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(4, 3, 4, 0) };
+        var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(4, 3, 4, 0) };
         _stretchCheck.Text = "WSOLA";
         opts.Controls.Add(_stretchCheck);
         opts.Controls.Add(_stretchRate);
