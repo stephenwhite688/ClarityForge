@@ -59,6 +59,7 @@ public partial class Form1 : Form
     private readonly SpectralCanvas _canvas = new();
     private readonly NodeGraphControl _nodes = new();
     private readonly InspectorPanel _inspector = new();
+    private readonly ToolTip _tip = new() { AutoPopDelay = 10000, InitialDelay = 400, ReshowDelay = 150 };
     private readonly TimelineLanes _lanes = new();
     private readonly TextBox _evidenceInfo = new()
     {
@@ -169,7 +170,7 @@ public partial class Form1 : Form
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(6) };
         _root = root;
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));   // top bar (2 rows)
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));   // evidence strip (wraps)
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));   // evidence strip (wraps to 2 rows)
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // centre row
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));  // node graph
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));   // status
@@ -300,9 +301,11 @@ public partial class Form1 : Form
         opts.Controls.Add(_eqRefBrowse);
         var auditPin = new Button { Text = "Audit log", AutoSize = true };
         auditPin.Click += (_, _) => SelectInspectorTab("Audit");
+        _tip.SetToolTip(auditPin, "Open the hash-chained audit ledger in the inspector");
         opts.Controls.Add(auditPin);
         var ierButton = new Button { Text = "IER score", AutoSize = true };
         ierButton.Click += (_, _) => CompareBlindLogs(true);
+        _tip.SetToolTip(ierButton, "Score blind-log entries against the case answer key (IER)");
         opts.Controls.Add(ierButton);
         _blindButton.Click += (_, _) => ToggleBlind();
         opts.Controls.Add(_blindButton);
@@ -426,8 +429,36 @@ public partial class Form1 : Form
     }
 
     // ================= wiring =================
+    private void WireTips()
+    {
+        _tip.SetToolTip(_loadButton, "Load an exhibit for analysis — original is never modified");
+        _tip.SetToolTip(_playButton, "Play / pause the working copy");
+        _tip.SetToolTip(_stopButton, "Stop playback and clear residual monitor");
+        _tip.SetToolTip(_deltaButton, "Solo the residual bus — hear only what the chain removed");
+        _tip.SetToolTip(_runButton, "Run the restoration chain on the working copy");
+        _tip.SetToolTip(_batchButton, "Run the chain over a folder of files");
+        _tip.SetToolTip(_abButton, "A/B between source and processed output");
+        _tip.SetToolTip(_blindButton, "Blind mode — seal case data, log only what you hear");
+        _tip.SetToolTip(_masterToggle, "MASTER = read-only evidence · WORKING = editable copy");
+        _tip.SetToolTip(_subButton, "Subharmonic generator — synthesize an octave below");
+        _tip.SetToolTip(_transcribeButton, "Offline speech-to-text with word timestamps + speaker ID");
+        _tip.SetToolTip(_reportButton, "Show the forensic report in the inspector");
+        _tip.SetToolTip(_inspectButton, "Show / hide the inspector panel (audit, params, transcript, presets)");
+        _tip.SetToolTip(_touchCheck, "Touch mode — larger UI scale for touchscreens");
+        _tip.SetToolTip(_lockCheck, "Forensic lock — disable chain & inspector edits");
+        _tip.SetToolTip(_taskPreset, "Task presets — rearrange panels for common workflows");
+        _tip.SetToolTip(_hpProfile, "Headphone compensation profile — adjusts calibration offset");
+        _tip.SetToolTip(_stretchCheck, "WSOLA time-stretch — preserve pitch while changing duration");
+        _tip.SetToolTip(_stretchRate, "Stretch rate multiplier (e.g. 0.8 = 20% shorter)");
+        _tip.SetToolTip(_eqRefPath, "Reference recording for EQ matching — chain will match its tonal balance");
+        _tip.SetToolTip(_eqRefBrowse, "Browse for the EQ reference file");
+        _tip.SetToolTip(_doseBar, "Playback dose — how much processing is audible in monitor");
+        _tip.SetToolTip(_positionLabel, "Playback position — drag on the timeline to seek");
+    }
+
     private void WireEvents()
     {
+        WireTips();
         _loadButton.Click += LoadClicked;
         _eqRefBrowse.Click += (_, _) =>
         {

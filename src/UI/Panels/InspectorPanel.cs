@@ -100,8 +100,8 @@ public sealed class InspectorPanel : Panel
 
         var copilotBar = new FlowLayoutPanel
         {
-            Dock = DockStyle.Bottom, Height = 30, FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false, Padding = new Padding(2),
+            Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true, Padding = new Padding(2),
         };
         copilotBar.Controls.AddRange(new Control[]
             { CopilotSend, CopilotSummarise, CopilotSearch, CopilotClear });
@@ -115,8 +115,8 @@ public sealed class InspectorPanel : Panel
 
         var presetBar = new FlowLayoutPanel
         {
-            Dock = DockStyle.Bottom, Height = 30, FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false, Padding = new Padding(2),
+            Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true, Padding = new Padding(2),
         };
         presetBar.Controls.AddRange(new Control[] { PresetSave, PresetLoad, PresetDelete, PresetRefresh });
         var presetPage = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 25, 30) };
