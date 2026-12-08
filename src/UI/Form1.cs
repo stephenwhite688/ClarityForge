@@ -816,7 +816,12 @@ public partial class Form1 : Form
             _canvas.SetAfterSpectrogram(null);
             UpdateAbLabel();
 
-            _exhibitName.Text = _exhibit.FileName;
+            // long filenames would overflow the name column — truncate the
+            // display; the full name is always in the tooltip, evidence info
+            // and audit log
+            var fn = _exhibit.FileName;
+            _exhibitName.Text = fn.Length > 40 ? fn[..37] + "…" : fn;
+            _tip.SetToolTip(_exhibitName, fn);
             _hashBadge.Text = $"SHA-256 {_exhibit.Sha256[..12]}…  {(_exhibit.Sha256.Length == 64 ? "verified" : "")}";
             _evidenceInfo.Text =
                 $"SOURCE      {_exhibit.SourcePath}\n" +
