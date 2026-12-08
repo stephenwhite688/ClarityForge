@@ -29,7 +29,7 @@ public partial class Form1 : Form
 {
     // ---------- top bar ----------
     private readonly Label _exhibitName = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 10f) };
-    private readonly Label _hashBadge = new() { AutoSize = true, ForeColor = Color.FromArgb(120, 230, 160), Margin = new Padding(10, 0, 0, 0) };
+    private readonly Label _hashBadge = new() { AutoSize = true, ForeColor = Color.FromArgb(120, 230, 160) };
     private readonly TextBox _caseId = new() { Width = 110 };
     private readonly TextBox _examiner = new() { Width = 110 };
     private readonly CheckBox _masterToggle = new() { Text = "MASTER (read-only)", AutoSize = true };
@@ -246,8 +246,8 @@ public partial class Form1 : Form
         // two rows: main controls on top, options row below spanning full
         // width — the old single row needed ~2000px and pushed buttons off-screen
         var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2 };
-        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 56));
-        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 44));
+        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
+        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
@@ -263,8 +263,8 @@ public partial class Form1 : Form
 
         var namePanel = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false, Padding = new Padding(4, 12, 4, 0),
+            Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
+            WrapContents = false, Padding = new Padding(4, 8, 4, 0),
         };
         namePanel.Controls.Add(_exhibitName);
         namePanel.Controls.Add(_hashBadge);
