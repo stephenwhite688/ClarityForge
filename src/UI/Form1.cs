@@ -249,8 +249,8 @@ public partial class Form1 : Form
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
