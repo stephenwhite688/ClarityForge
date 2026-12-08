@@ -36,7 +36,9 @@ public partial class Form1 : Form
     private readonly Button _playButton = new() { Text = "Play", Width = 60, Height = 26, Margin = new Padding(1) };
     private readonly Button _stopButton = new() { Text = "Stop", Width = 52, Height = 26, Margin = new Padding(1) };
     private readonly Button _deltaButton = new() { Text = "Δ Residual", Width = 86, FlatStyle = FlatStyle.Flat };
-    private readonly Label _positionLabel = new() { AutoSize = true, Font = new Font("Consolas", 10f, FontStyle.Bold), ForeColor = Color.FromArgb(120, 220, 255) };
+    // fixed width — reserves space even when empty so the transport row
+    // doesn't change width (and re-gap RUN) when playback starts/stops
+    private readonly Label _positionLabel = new() { AutoSize = false, Width = 115, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Consolas", 10f, FontStyle.Bold), ForeColor = Color.FromArgb(120, 220, 255) };
     private readonly Button _runButton = new() { Text = "RUN", Width = 84, Margin = new Padding(1), Height = 26, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(30, 90, 160), ForeColor = Color.White };
     private readonly Button _batchButton = new() { Text = "Batch…", Width = 70, Height = 26 };
     private readonly Button _abButton = new() { Text = "A/B: Before", Width = 96, Margin = new Padding(1), Height = 26, FlatStyle = FlatStyle.Flat };
@@ -151,7 +153,10 @@ public partial class Form1 : Form
     public Form1()
     {
         Text = "ClarityForge — Audio Forensic Workstation";
-        Width = 1560; Height = 900;
+        // never open wider than the work area — on a 1366px display a
+        // fixed 1560 window pushes the right-hand controls off-screen
+        Width = Math.Min(1560, SystemInformation.WorkingArea.Width - 16);
+        Height = Math.Min(900, SystemInformation.WorkingArea.Height - 16);
         // floor so the top bar's fixed columns + transport always fit —
         // below this the percent columns collapse and buttons clip off-screen
         MinimumSize = new Size(1280, 700);
@@ -252,11 +257,11 @@ public partial class Form1 : Form
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 345));  // badge + Case ID + Examiner
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 14));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));  // track name — takes what's left
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));    // Case/Examiner moved next to badge
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));  // MASTER toggle
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));    // transport — needs ~460px
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 470));  // transport — sized to content so RUN sits by the dose readout
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 265));  // RUN / Batch / A-B
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));   // opts moved to row 2
 
