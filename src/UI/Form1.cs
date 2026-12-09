@@ -270,7 +270,7 @@ public partial class Form1 : Form
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));  // MASTER toggle
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 355));  // transport — Play/Stop/Δ/position only; dose readout lives on the strip
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 262));  // RUN / Batch / A-B
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 290));  // RUN / Batch / A-B
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));   // opts moved to row 2
 
         var badge = new Label { Text = "■", ForeColor = Color.FromArgb(80, 200, 120), AutoSize = true, Font = new Font("Segoe UI", 12f) };
