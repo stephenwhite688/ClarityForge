@@ -377,6 +377,8 @@ public sealed class SpectralCanvas : Control
         }
         using var edge = new Pen(Color.FromArgb(60, WaveColor));
         g.DrawRectangle(edge, wr);
+        TextRenderer.DrawText(g, "WAVEFORM", new Font(Font.FontFamily, 7f, FontStyle.Bold),
+            new Point(wr.Right - 62, wr.Top + 2), Color.FromArgb(120, 200, 255));
     }
 
     private void DrawAxes(Graphics g, Rectangle r)

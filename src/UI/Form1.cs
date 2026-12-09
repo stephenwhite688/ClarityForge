@@ -213,8 +213,10 @@ public partial class Form1 : Form
         evGroup.Controls.Add(fieldBox);
         centre.Controls.Add(evGroup, 0, 0);
         centre.SetRowSpan(evGroup, 2);
+        var lanesBox = new GroupBox { Text = "Timeline", Dock = DockStyle.Fill, ForeColor = Color.Gray };
         _lanes.Dock = DockStyle.Fill;
-        centre.Controls.Add(_lanes, 1, 0);
+        lanesBox.Controls.Add(_lanes);
+        centre.Controls.Add(lanesBox, 1, 0);
         var canvasBox = new GroupBox { Text = "Spectral Canvas", Dock = DockStyle.Fill, ForeColor = Color.Gray };
         _canvas.Dock = DockStyle.Fill;
         canvasBox.Controls.Add(_canvas);
