@@ -30,6 +30,9 @@ public sealed class SpectralCanvas : Control
     public event Action<SelectionInfo>? SelectionChanged;
     /// <summary>Raised by the context menu "ENF grid match…" item.</summary>
     public event Action? EnfMatchRequested;
+    /// <summary>Raised whenever the visible time window changes
+    /// (load, zoom, pan, selection zoom, playhead follow).</summary>
+    public event Action? ViewChanged;
 
     private Exhibit? _exhibit;
     private SpectrogramData? _spec;
@@ -98,6 +101,7 @@ public sealed class SpectralCanvas : Control
             _freqHigh = Math.Min(ex.SampleRate / 2.0, 16000);
         }
         Invalidate();
+        ViewChanged?.Invoke();
     }
 
     /// <summary>Swaps the working spectrogram layer after an edit without
@@ -118,7 +122,8 @@ public sealed class SpectralCanvas : Control
         else if (_followPlayhead && _exhibit != null)
         {
             // keep playhead in view: centre it
-            _viewStart = Math.Max(0, sec - _viewDuration / 2);
+            double ns = Math.Max(0, sec - _viewDuration / 2);
+            if (Math.Abs(ns - _viewStart) > 1e-6) { _viewStart = ns; ViewChanged?.Invoke(); }
         }
         Invalidate();
     }
@@ -163,6 +168,7 @@ public sealed class SpectralCanvas : Control
         _viewStart = 0;
         _viewDuration = _exhibit.DurationSeconds;
         Invalidate();
+        ViewChanged?.Invoke();
     }
 
     /// <summary>Installs the ENF (electric-network-frequency) report; the
@@ -552,6 +558,7 @@ public sealed class SpectralCanvas : Control
             _followPlayhead = false;
         }
         Invalidate();
+        ViewChanged?.Invoke();
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -588,6 +595,7 @@ public sealed class SpectralCanvas : Control
             _panLast = e.Location;
             _followPlayhead = false;
             Invalidate();
+            ViewChanged?.Invoke();
         }
         else if (_selecting)
         {
@@ -739,6 +747,7 @@ public sealed class SpectralCanvas : Control
             _viewDuration = Math.Min(_exhibit!.DurationSeconds,
                 _currentSelection.EndSec - _currentSelection.StartSec + 0.1);
             Invalidate();
+            ViewChanged?.Invoke();
         });
         _ctxMenu.Items.Add("Zoom full", null, (_, _) => ZoomFull());
         _ctxMenu.Items.Add(new ToolStripSeparator());

@@ -555,6 +555,8 @@ public partial class Form1 : Form
             _canvas.AddMarker(sec, $"\"{label}\"", Color.FromArgb(120, 200, 255));
         _canvas.ActionRequested += OnCanvasAction;
         _canvas.EnfMatchRequested += EnfMatchClicked;
+        _canvas.ViewChanged += () =>
+            _lanes.SetView(_canvas.ViewStart, _canvas.ViewStart + _canvas.ViewDuration);
         WireLanes();
         _canvas.SelectionChanged += info =>
             _inspector.AppendAudit($"selection {info.StartSec:F2}-{info.EndSec:F2}s " +

@@ -69,9 +69,12 @@ public sealed class TimelineLanes : Control
     // ---- state ----
     private const int HeaderH = 30;
     private const int LaneH = 26;
-    private const int LabelW = 150;
+    // shared time axis: same x-extent as SpectralCanvas.PlotRect (46px axis, 4px right)
+    private const int AxisW = 46;
+    private const int AxisR = 4;
     private const int PeakBins = 2048;
     private double _exhDuration;
+    private double _viewStartSec, _viewEndSec = -1;   // exhibit-axis seconds; unset → full duration
     private double _playheadSec = -1;
     private double _lastClickExh = -1;
     private int _selected = -1;
@@ -125,6 +128,18 @@ public sealed class TimelineLanes : Control
     // ================= public API =================
     public void SetExhibitDuration(double sec) { _exhDuration = Math.Max(0.001, sec); Invalidate(); }
     public void SetPlayhead(double sec) { _playheadSec = sec; Invalidate(); }
+
+    /// <summary>Syncs the lane time axis to the spectral canvas view window
+    /// (exhibit-axis seconds). Until set, lanes show the full exhibit.</summary>
+    public void SetView(double startSec, double endSec)
+    {
+        double s = Math.Max(0, startSec), e = Math.Max(s + 0.001, endSec);
+        if (Math.Abs(s - _viewStartSec) < 1e-9 && Math.Abs(e - _viewEndSec) < 1e-9) return;
+        _viewStartSec = s; _viewEndSec = e; Invalidate();
+    }
+
+    private (double S, double E) ViewSpan()
+        => _viewEndSec > _viewStartSec ? (_viewStartSec, _viewEndSec) : (0, _exhDuration);
     public int SelectedIndex => _selected;
     public Lane? Selected => _selected >= 0 && _selected < Lanes.Count ? Lanes[_selected] : null;
 
@@ -274,17 +289,25 @@ public sealed class TimelineLanes : Control
         var g = e.Graphics;
         g.Clear(BackColor);
         int top = HeaderH;
-        int plotL = LabelW, plotR = Width - 6, plotW = Math.Max(10, plotR - plotL);
+        int plotL = AxisW, plotR = Width - AxisR, plotW = Math.Max(10, plotR - plotL);
         if (_exhDuration <= 0 || Lanes.Count == 0) return;
 
+        var (vS, vE) = ViewSpan();
+        double vSpan = Math.Max(0.001, vE - vS);
         int lanesBottom = Math.Min(Height - 2, top + Lanes.Count * LaneH);
+        int SecX(double s) => plotL + (int)((s - vS) / vSpan * plotW);
+
         using (var f = new Font(Font.FontFamily, 7f))
         {
-            for (int sec = 0; sec <= (int)Math.Ceiling(_exhDuration); sec += Math.Max(1, (int)(_exhDuration / 8)))
+            double step = NiceStep(vSpan / 8);
+            for (double t = Math.Ceiling(vS / step) * step; t <= vE; t += step)
             {
-                int x = plotL + (int)(sec / _exhDuration * plotW);
+                int x = SecX(t);
                 g.DrawLine(GridPen, x, top, x, lanesBottom);
-                TextRenderer.DrawText(g, $"{sec / 60:00}:{sec % 60:00}", f,
+                double rel = t - vS;
+                string lbl = vSpan < 2 ? $"{rel * 1000:F0}ms"
+                    : vSpan < 120 ? $"{rel:F1}s" : $"{(int)rel / 60}:{(int)rel % 60:D2}";
+                TextRenderer.DrawText(g, lbl, f,
                     new Point(x + 2, top + 1), Color.FromArgb(90, 100, 115));
             }
         }
@@ -300,30 +323,42 @@ public sealed class TimelineLanes : Control
                 g.FillRectangle(bg, row);
             g.DrawLine(GridPen, 0, y0 + LaneH - 1, Width, y0 + LaneH - 1);
 
-            // label
-            string drift = lane.DriftPpm is { } p ? $"  {p:+0.000;-0.000} ppm" : "";
-            string comp = lane.CompK != 1.0 ? $"  ×{lane.CompK:F6}" : "";
-            TextRenderer.DrawText(g, $"{lane.Name}{drift}{comp}", Font,
-                new Point(4, y0 + 5), lane.IsExhibit ? Color.FromArgb(120, 220, 255) : Color.Gainsboro);
-
-            // waveform
-            DrawLaneWave(g, lane, plotL, y0 + 2, plotW, LaneH - 5);
+            // waveform across the shared plot extent
+            DrawLaneWave(g, lane, plotL, y0 + 2, plotW, LaneH - 5, vS, vSpan);
 
             // pins: A green, B orange — positioned at file-time × CompK + offset
-            DrawPin(g, lane, lane.PinA, plotL, plotW, y0, LaneH, Color.FromArgb(90, 220, 120), "A");
-            DrawPin(g, lane, lane.PinB, plotL, plotW, y0, LaneH, Color.FromArgb(255, 170, 80), "B");
+            DrawPin(g, lane, lane.PinA, plotL, plotW, y0, LaneH, Color.FromArgb(90, 220, 120), "A", vS, vSpan);
+            DrawPin(g, lane, lane.PinB, plotL, plotW, y0, LaneH, Color.FromArgb(255, 170, 80), "B", vS, vSpan);
+
+            // lane label last — dark chip keeps it readable over the waveform
+            string drift = lane.DriftPpm is { } p ? $"  {p:+0.000;-0.000} ppm" : "";
+            string comp = lane.CompK != 1.0 ? $"  ×{lane.CompK:F6}" : "";
+            string lbl = $"{lane.Name}{drift}{comp}";
+            var lsz = TextRenderer.MeasureText(lbl, Font);
+            using (var lb = new SolidBrush(Color.FromArgb(13, 14, 18)))
+                g.FillRectangle(lb, new Rectangle(6, y0 + 4, lsz.Width + 8, lsz.Height + 2));
+            TextRenderer.DrawText(g, lbl, Font, new Point(10, y0 + 5),
+                lane.IsExhibit ? Color.FromArgb(120, 220, 255) : Color.Gainsboro);
         }
 
-        // playhead
-        if (_playheadSec >= 0 && _exhDuration > 0)
+        // playhead — same x as the canvas playhead on the shared axis
+        if (_playheadSec >= vS && _playheadSec <= vE)
         {
-            int x = plotL + (int)(_playheadSec / _exhDuration * plotW);
+            int x = SecX(_playheadSec);
             using var pen = new Pen(Color.FromArgb(255, 90, 90), 1.5f);
             g.DrawLine(pen, x, top, x, lanesBottom);
         }
     }
 
-    private void DrawLaneWave(Graphics g, Lane lane, int x0, int y0, int w, int h)
+    private static double NiceStep(double raw)
+    {
+        double[] steps = { 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300 };
+        foreach (var s in steps) if (s >= raw) return s;
+        return 600;
+    }
+
+    private void DrawLaneWave(Graphics g, Lane lane, int x0, int y0, int w, int h,
+        double vS, double vSpan)
     {
         if (lane.Peaks.Length < 2 || lane.PeakBins <= 0) return;
         double dur = Math.Max(0.001, lane.DisplayDurationSec);
@@ -333,7 +368,7 @@ public sealed class TimelineLanes : Control
             ? Color.FromArgb(90, 160, 220) : Color.FromArgb(140, 190, 140));
         for (int px = 0; px < w; px++)
         {
-            double exhT = (double)px / w * _exhDuration;
+            double exhT = vS + (double)px / w * vSpan;
             double dispT = exhT - lane.OffsetSec;          // display-domain time
             if (dispT < 0 || dispT >= dur) continue;
             int bin = Math.Min(lane.PeakBins - 1, (int)(dispT / dur * lane.PeakBins));
@@ -345,12 +380,13 @@ public sealed class TimelineLanes : Control
     }
 
     private void DrawPin(Graphics g, Lane lane, double? pinFile, int x0, int w,
-        int y0, int h, Color color, string tag)
+        int y0, int h, Color color, string tag, double vS, double vSpan)
     {
         if (pinFile is not { } pf) return;
         double exhT = lane.OffsetSec + pf * lane.CompK;
         if (_exhDuration <= 0) return;
-        int x = x0 + (int)(exhT / _exhDuration * w);
+        int x = x0 + (int)((exhT - vS) / vSpan * w);
+        if (x < x0 - 2 || x > x0 + w + 2) return;
         using var pen = new Pen(color, 1.5f);
         g.DrawLine(pen, x, y0, x, y0 + h);
         TextRenderer.DrawText(g, tag, new Font(Font.FontFamily, 7f, FontStyle.Bold),
@@ -389,8 +425,10 @@ public sealed class TimelineLanes : Control
 
     private double ExhTimeAt(int x)
     {
-        int plotL = LabelW, plotW = Math.Max(10, Width - 6 - plotL);
+        int plotL = AxisW, plotW = Math.Max(10, Width - AxisR - plotL);
         if (x < plotL) return -1;
-        return Math.Clamp((double)(x - plotL) / plotW, 0, 1) * _exhDuration;
+        var (vS, vE) = ViewSpan();
+        double span = Math.Max(0.001, vE - vS);
+        return vS + Math.Clamp((double)(x - plotL) / plotW, 0, 1) * span;
     }
 }
