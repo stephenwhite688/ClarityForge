@@ -97,6 +97,12 @@ public sealed class TimelineLanes : Control
             AutoSize = true, ForeColor = Color.FromArgb(140, 150, 165),
             Padding = new Padding(8, 6, 0, 0), Text = "timeline lanes",
         };
+        head.Controls.Add(new Label
+        {
+            Text = "TIMELINE", AutoSize = true, ForeColor = Color.Gray,
+            Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+            Padding = new Padding(2, 4, 8, 0),
+        });
         head.Controls.AddRange(new Control[] { _loadBtn, _pinABtn, _pinBBtn, _measureBtn, _compBtn, _remBtn, _clearBtn, _info });
         Controls.Add(head);
 

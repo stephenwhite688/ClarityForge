@@ -215,16 +215,20 @@ public partial class Form1 : Form
         centre.SetRowSpan(evGroup, 2);
         _lanes.Dock = DockStyle.Fill;
         centre.Controls.Add(_lanes, 1, 0);
+        var canvasBox = new GroupBox { Text = "Spectral Canvas", Dock = DockStyle.Fill, ForeColor = Color.Gray };
         _canvas.Dock = DockStyle.Fill;
-        centre.Controls.Add(_canvas, 1, 1);
-        AddPopOutButton(_canvas, "⧉ CANVAS");
+        canvasBox.Controls.Add(_canvas);
+        centre.Controls.Add(canvasBox, 1, 1);
+        AddPopOutButton(canvasBox, "⧉ CANVAS");
         root.Controls.Add(centre, 0, 2);
 
         var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));  // inspector hidden until toggled
+        var chainBox = new GroupBox { Text = "Processor Chain", Dock = DockStyle.Fill, ForeColor = Color.Gray };
         _nodes.Dock = DockStyle.Fill;
-        bottom.Controls.Add(_nodes, 0, 0);
+        chainBox.Controls.Add(_nodes);
+        bottom.Controls.Add(chainBox, 0, 0);
         _inspector.Dock = DockStyle.Fill;
         _inspector.Visible = false;   // hidden until INSPECT / a report is requested
         bottom.Controls.Add(_inspector, 1, 0);
