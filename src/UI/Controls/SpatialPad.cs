@@ -118,8 +118,17 @@ public sealed class SpatialPad : Control
         g.DrawLine(axis, r.Right - r.Width / 4, cy - 4, r.Right - r.Width / 4, cy + 4);
 
         if (!string.IsNullOrEmpty(Title))
-            TextRenderer.DrawText(g, Title, new Font(Font.FontFamily, 6.5f, FontStyle.Bold),
-                new Point(r.Left, 0), Color.FromArgb(150, 170, 200));
+        {
+            const TextFormatFlags flags = TextFormatFlags.NoPadding
+                | TextFormatFlags.Top | TextFormatFlags.Left;
+            using var tf = new Font(Font.FontFamily, 6.5f, FontStyle.Bold);
+            var sz = TextRenderer.MeasureText(Title, tf,
+                new Size(int.MaxValue, int.MaxValue), flags);
+            // bottom of the caption sits 1px above the box's top edge
+            int ty = Math.Max(-2, r.Top - sz.Height - 1);
+            TextRenderer.DrawText(g, Title, tf, new Point(r.Left, ty),
+                Color.FromArgb(150, 170, 200), flags);
+        }
 
         using var f = new Font(Font.FontFamily, 7f);
         // +90 azimuth = source LEFT -> drawn on pad's left quarter
