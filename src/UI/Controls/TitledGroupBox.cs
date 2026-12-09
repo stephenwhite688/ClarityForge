@@ -9,8 +9,8 @@ namespace ClarityForge.UI.Controls;
 /// </summary>
 public sealed class TitledGroupBox : GroupBox
 {
-    private static readonly Font TitleFont = new("Segoe UI Semibold", 9f);
-    private static readonly Color TitleColor = Color.FromArgb(195, 203, 216);
+    private static readonly Font TitleFont = new("Segoe UI", 11f);
+    private static readonly Color TitleColor = Color.FromArgb(120, 220, 255);
     private static readonly Color BorderColor = Color.FromArgb(72, 82, 104);
 
     public TitledGroupBox()
