@@ -323,9 +323,9 @@ public sealed class TimelineLanes : Control
             using (var bg = new SolidBrush(Color.FromArgb(14, 15, 19)))
                 g.FillRectangle(bg, new Rectangle(0, y0, Width, LaneH));
             g.DrawLine(GridPen, 0, y0 + LaneH - 1, Width, y0 + LaneH - 1);
-            TextRenderer.DrawText(g, "SPARE", Font, new Point(4, y0 + 5), Color.FromArgb(110, 120, 135));
+            TextRenderer.DrawText(g, "SPARE", Font, new Point(4, y0 + 5), Color.FromArgb(120, 220, 255));
             TextRenderer.DrawText(g, "empty lane — load a reference track to compare",
-                new Font(Font.FontFamily, 7f), new Point(plotL + 6, y0 + 8), Color.FromArgb(70, 80, 95));
+                new Font(Font.FontFamily, 8f), new Point(plotL + 6, y0 + 8), Color.FromArgb(130, 140, 155));
         }
 
         // playhead
