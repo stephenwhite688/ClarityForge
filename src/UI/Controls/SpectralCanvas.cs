@@ -378,8 +378,8 @@ public sealed class SpectralCanvas : Control
         }
         using var edge = new Pen(Color.FromArgb(60, WaveColor));
         g.DrawRectangle(edge, wr);
-        TextRenderer.DrawText(g, "WAVEFORM", new Font(Font.FontFamily, 7f, FontStyle.Bold),
-            new Point(wr.Left + 4, wr.Top + 2), Color.FromArgb(120, 200, 255));
+        TextRenderer.DrawText(g, "WAVEFORM", new Font(Font, FontStyle.Bold),
+            new Point(wr.Left + 4, wr.Top + 3), WaveColor, Color.FromArgb(13, 14, 18));
     }
 
     private void DrawAxes(Graphics g, Rectangle r)
@@ -488,12 +488,13 @@ public sealed class SpectralCanvas : Control
     /// ruler so every strip in the canvas reads as a labelled region.</summary>
     private void DrawBandTags(Graphics g, Rectangle r)
     {
-        var f = new Font(Font.FontFamily, 7f, FontStyle.Bold);
+        var f = new Font(Font, FontStyle.Bold);
+        var back = Color.FromArgb(13, 14, 18);
         TextRenderer.DrawText(g, "SPECTROGRAM", f,
-            new Point(r.Left + 4, r.Top + 2), Color.FromArgb(165, 180, 220));
+            new Point(r.Left + 4, r.Top + 3), Color.FromArgb(170, 190, 235), back);
         int tickY = _enf != null ? Height - 24 : r.Bottom;
         TextRenderer.DrawText(g, "TIME", f,
-            new Point(4, tickY + 2), Color.FromArgb(150, 160, 180));
+            new Point(4, tickY + 3), Color.FromArgb(165, 172, 185), back);
     }
 
     private static double NiceStep(double raw)
