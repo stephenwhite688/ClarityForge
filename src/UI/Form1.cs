@@ -122,8 +122,8 @@ public partial class Form1 : Form
     private readonly StereoFieldNode _fieldNode = new();
     private readonly FieldPad _fieldPad = new();
     private DualBinauralNode _dualNode = new(48000, 2) { SourceAEnabled = false, SourceBEnabled = false };
-    private readonly SpatialPad _padA = new() { Title = "SRC A (L)" };
-    private readonly SpatialPad _padB = new() { Title = "SRC B (R)" };
+    private readonly SpatialPad _padA = new();
+    private readonly SpatialPad _padB = new();
     private float _dAzA = 30f, _dElA, _dDistA = 1f, _dAzB = -30f, _dElB, _dDistB = 1f;
     private bool _dEngA, _dEngB;
     private TableLayoutPanel? _root, _centre;
@@ -207,13 +207,13 @@ public partial class Form1 : Form
         _evGroup = evGroup;
         evGroup.Controls.Add(_evidenceInfo);
         evGroup.Controls.Add(_loadButton);
-        var fieldBox = new TitledGroupBox { Text = "Monitor Field", Dock = DockStyle.Bottom, Height = 240 };
+        var fieldBox = new TitledGroupBox { Text = "Monitor Field", Dock = DockStyle.Bottom, Height = 284 };
         _fieldBox = fieldBox;
         var pads = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Padding = new Padding(4, 2, 4, 2) };
         _fieldPad.Dock = DockStyle.None;
         pads.Controls.Add(_fieldPad);
-        pads.Controls.Add(_padA);
-        pads.Controls.Add(_padB);
+        pads.Controls.Add(CaptionedPad(_padA, "SRC A (L)"));
+        pads.Controls.Add(CaptionedPad(_padB, "SRC B (R)"));
         fieldBox.Controls.Add(pads);
         evGroup.Controls.Add(fieldBox);
         centre.Controls.Add(evGroup, 0, 0);
@@ -261,6 +261,29 @@ public partial class Form1 : Form
 
         Controls.Add(root);
         Controls.Add(_progress);
+    }
+
+    /// <caption>Wraps a pad with a caption label above it so the text can
+    /// never overlap the pad's box.</caption>
+    private static Control CaptionedPad(Control pad, string caption)
+    {
+        var wrap = new Panel
+        {
+            Width = pad.Width, Height = pad.Height + 16,
+            BackColor = Color.FromArgb(20, 21, 26),
+        };
+        var lbl = new Label
+        {
+            Text = caption, Dock = DockStyle.Top, Height = 16,
+            ForeColor = Color.FromArgb(150, 170, 200),
+            Font = new Font("Segoe UI", 7f, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(3, 0, 0, 0),
+        };
+        pad.Dock = DockStyle.Fill;
+        wrap.Controls.Add(pad);
+        wrap.Controls.Add(lbl);
+        return wrap;
     }
 
     private Control BuildTopBar()
