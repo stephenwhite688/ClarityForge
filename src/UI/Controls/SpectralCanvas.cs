@@ -303,7 +303,7 @@ public sealed class SpectralCanvas : Control
             }
             TextRenderer.DrawText(g, $"comb {_combF0:F1} Hz",
                 new Font(Font.FontFamily, 7.5f, FontStyle.Bold),
-                new Point(r.Right - 80, r.Top + 2), Color.FromArgb(255, 170, 80));
+                new Point(r.Right - 80, r.Top + 16), Color.FromArgb(255, 170, 80));
         }
 
         // ENF lane (thin strip under the plot, shares the time axis)
@@ -311,6 +311,7 @@ public sealed class SpectralCanvas : Control
 
         // axes + ruler
         DrawAxes(g, r);
+        DrawBandTags(g, r);
 
         // hover tooltip (freq/dB under cursor)
         if (_hasHover && _exhibit != null
@@ -481,6 +482,24 @@ public sealed class SpectralCanvas : Control
             + $" · lock {_enf.LockConfidence:P0} · conf {_enf.Confidence:F2}"
             + (_enf.SpliceSuspects.Count > 0 ? $" · {_enf.SpliceSuspects.Count} splice suspect(s)" : "");
         TextRenderer.DrawText(g, lbl, Font, new Point(lr.Left + 4, lr.Top + 2), Color.FromArgb(140, 190, 160));
+        var enff = new Font(Font.FontFamily, 7f, FontStyle.Bold);
+        var enfSz = TextRenderer.MeasureText("ENF", enff);
+        TextRenderer.DrawText(g, "ENF", enff,
+            new Point(lr.Right - enfSz.Width - 4, lr.Top + 2), Color.FromArgb(120, 220, 160));
+    }
+
+    /// <summary>Small name tags identifying the spectrogram plot and the time
+    /// ruler so every strip in the canvas reads as a labelled region.</summary>
+    private void DrawBandTags(Graphics g, Rectangle r)
+    {
+        var f = new Font(Font.FontFamily, 7f, FontStyle.Bold);
+        var specSz = TextRenderer.MeasureText("SPECTROGRAM", f);
+        TextRenderer.DrawText(g, "SPECTROGRAM", f,
+            new Point(r.Right - specSz.Width - 4, r.Top + 2), Color.FromArgb(165, 180, 220));
+        int tickY = _enf != null ? Height - 24 : r.Bottom;
+        var timeSz = TextRenderer.MeasureText("TIME", f);
+        TextRenderer.DrawText(g, "TIME", f,
+            new Point(Width - timeSz.Width - 6, tickY + 2), Color.FromArgb(150, 160, 180));
     }
 
     private static double NiceStep(double raw)
