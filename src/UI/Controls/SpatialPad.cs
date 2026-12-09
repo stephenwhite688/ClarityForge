@@ -118,7 +118,7 @@ public sealed class SpatialPad : Control
         g.DrawLine(axis, r.Right - r.Width / 4, cy - 4, r.Right - r.Width / 4, cy + 4);
 
         if (!string.IsNullOrEmpty(Title))
-            TextRenderer.DrawText(g, Title, new Font(Font.FontFamily, 7f, FontStyle.Bold),
+            TextRenderer.DrawText(g, Title, new Font(Font.FontFamily, 6.25f, FontStyle.Bold),
                 new Point(r.Left, 0), Color.FromArgb(150, 170, 200),
                 TextFormatFlags.NoPadding | TextFormatFlags.Top | TextFormatFlags.Left);
 
