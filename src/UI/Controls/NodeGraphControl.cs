@@ -167,6 +167,11 @@ public sealed class NodeGraphControl : Control
             g.DrawRectangle(pen, r.X - 2, r.Y - 2, r.Width + 4, r.Height + 4);
         }
 
+        // strip label — same bold tag style as the canvas strips
+        using (var tagFont = new Font(Font, FontStyle.Bold))
+            TextRenderer.DrawText(g, "PROCESSOR CHAIN", tagFont, new Point(6, 4),
+                Color.FromArgb(170, 190, 235), Color.FromArgb(13, 14, 18));
+
         // right-edge fade hint if scrollable
         if (ContentWidth - _scrollX > Width)
         {
