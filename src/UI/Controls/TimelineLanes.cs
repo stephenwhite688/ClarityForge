@@ -62,8 +62,9 @@ public sealed class TimelineLanes : Control
     /// <summary>Fired when the lane count changes so the host can resize the row.</summary>
     public event Action? LanesChanged;
 
-    /// <summary>Pixel height needed for the header plus every lane.</summary>
-    public int DesiredHeight => Math.Max(46, HeaderH + Lanes.Count * LaneH + 8);
+    /// <summary>Pixel height needed for the header, every lane, and one
+    /// labelled spare slot for additional tracks.</summary>
+    public int DesiredHeight => Math.Max(46, HeaderH + (Lanes.Count + 1) * LaneH + 8);
 
     // ---- state ----
     private const int HeaderH = 30;
@@ -276,9 +277,10 @@ public sealed class TimelineLanes : Control
         int plotL = LabelW, plotR = Width - 6, plotW = Math.Max(10, plotR - plotL);
         if (_exhDuration <= 0 || Lanes.Count == 0) return;
 
-        // time ruler ticks — grid lines stop at the last lane so unused
-        // space below doesn't read as an unlabelled strip
-        int lanesBottom = Math.Min(Height - 2, top + Lanes.Count * LaneH);
+        // one labelled spare slot under the real lanes — makes clear the
+        // space is an empty lane for additional tracks, not missing content
+        bool showSpare = top + (Lanes.Count + 1) * LaneH <= Height;
+        int lanesBottom = Math.Min(Height - 2, top + (Lanes.Count + (showSpare ? 1 : 0)) * LaneH);
         using (var f = new Font(Font.FontFamily, 7f))
         {
             for (int sec = 0; sec <= (int)Math.Ceiling(_exhDuration); sec += Math.Max(1, (int)(_exhDuration / 8)))
@@ -313,6 +315,17 @@ public sealed class TimelineLanes : Control
             // pins: A green, B orange — positioned at file-time × CompK + offset
             DrawPin(g, lane, lane.PinA, plotL, plotW, y0, LaneH, Color.FromArgb(90, 220, 120), "A");
             DrawPin(g, lane, lane.PinB, plotL, plotW, y0, LaneH, Color.FromArgb(255, 170, 80), "B");
+        }
+
+        if (showSpare)
+        {
+            int y0 = top + Lanes.Count * LaneH;
+            using (var bg = new SolidBrush(Color.FromArgb(14, 15, 19)))
+                g.FillRectangle(bg, new Rectangle(0, y0, Width, LaneH));
+            g.DrawLine(GridPen, 0, y0 + LaneH - 1, Width, y0 + LaneH - 1);
+            TextRenderer.DrawText(g, "SPARE", Font, new Point(4, y0 + 5), Color.FromArgb(110, 120, 135));
+            TextRenderer.DrawText(g, "empty lane — load a reference track to compare",
+                new Font(Font.FontFamily, 7f), new Point(plotL + 6, y0 + 8), Color.FromArgb(70, 80, 95));
         }
 
         // playhead
