@@ -62,9 +62,9 @@ public sealed class TimelineLanes : Control
     /// <summary>Fired when the lane count changes so the host can resize the row.</summary>
     public event Action? LanesChanged;
 
-    /// <summary>Pixel height needed for the header, every lane, and one
-    /// labelled spare slot for additional tracks.</summary>
-    public int DesiredHeight => Math.Max(46, HeaderH + (Lanes.Count + 1) * LaneH + 8);
+    /// <summary>Row height needed for the pane title inset (~36px), header,
+    /// every lane, and one labelled spare slot for additional tracks.</summary>
+    public int DesiredHeight => Math.Max(80, 36 + HeaderH + (Lanes.Count + 1) * LaneH + 8);
 
     // ---- state ----
     private const int HeaderH = 30;

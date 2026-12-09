@@ -821,6 +821,9 @@ public partial class Form1 : Form
         await LoadExhibitAsync(dlg.FileName);
     }
 
+    /// <summary>Public entry for command-line / automation exhibit loading.</summary>
+    public void LoadPath(string path) => _ = LoadExhibitAsync(path);
+
     private async Task LoadExhibitAsync(string path)
     {
         _status.Text = "Decoding exhibit…";

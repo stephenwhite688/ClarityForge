@@ -6,7 +6,7 @@ static class Program
     ///  The main entry point for the application.
     /// </summary>
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         // crash forensics — without this, async-void/background exceptions
         // kill the process silently and we never see the stack
@@ -35,6 +35,9 @@ static class Program
         // To customize application configuration such as set high DPI settings or default font,
         // see https://aka.ms/applicationconfiguration.
         ApplicationConfiguration.Initialize();
-        Application.Run(new Form1());
+        var form = new Form1();
+        if (args.Length > 0 && File.Exists(args[0]))
+            form.Shown += (_, _) => form.LoadPath(args[0]);
+        Application.Run(form);
     }    
 }
