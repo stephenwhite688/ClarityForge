@@ -59,6 +59,11 @@ public sealed class TimelineLanes : Control
     public event Action<int, double>? LaneClicked;
     public event Action<double>? SeekRequested;
     public event Action<string>? Notify;
+    /// <summary>Fired when the lane count changes so the host can resize the row.</summary>
+    public event Action? LanesChanged;
+
+    /// <summary>Pixel height needed for the header plus every lane.</summary>
+    public int DesiredHeight => Math.Max(46, HeaderH + Lanes.Count * LaneH + 8);
 
     // ---- state ----
     private const int HeaderH = 30;
@@ -135,6 +140,7 @@ public sealed class TimelineLanes : Control
         });
         RecomputePeaks(0);
         Invalidate();
+        LanesChanged?.Invoke();
     }
 
     public Lane AddTrackLane(Exhibit ex, string name)
@@ -144,6 +150,7 @@ public sealed class TimelineLanes : Control
         RecomputePeaks(Lanes.Count - 1);
         Select(Lanes.Count - 1);
         Invalidate();
+        LanesChanged?.Invoke();
         return lane;
     }
 
@@ -154,6 +161,7 @@ public sealed class TimelineLanes : Control
         if (_selected >= Lanes.Count) _selected = Lanes.Count - 1;
         for (int k = 0; k < Lanes.Count; k++) Lanes[k].Selected = k == _selected;
         Invalidate();
+        LanesChanged?.Invoke();
     }
 
     public void ClearAllLanes()
@@ -162,6 +170,7 @@ public sealed class TimelineLanes : Control
         _selected = 0;
         if (Lanes.Count > 0) { Lanes[0].PinA = Lanes[0].PinB = null; Lanes[0].Selected = true; }
         Invalidate();
+        LanesChanged?.Invoke();
     }
 
     public void ClearPins(int i)

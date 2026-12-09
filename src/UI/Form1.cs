@@ -128,6 +128,7 @@ public partial class Form1 : Form
     private bool _dEngA, _dEngB;
     private TableLayoutPanel? _root, _centre;
     private Control? _evGroup, _fieldBox;
+    private bool _taskCourt;
     private readonly Dictionary<Control, PopOutState> _popouts = new();
     private readonly ComboBox _taskPreset = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
     private readonly CheckBox _touchCheck = new() { Text = "TOUCH MODE", AutoSize = true };
@@ -196,7 +197,7 @@ public partial class Form1 : Form
         _centre = centre;
         centre.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
         centre.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        centre.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));   // timeline lanes
+        centre.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));    // timeline lanes (grows with lane count)
         centre.RowStyles.Add(new RowStyle(SizeType.Percent, 100));    // canvas
         var evGroup = new TitledGroupBox { Text = "Evidence Vault", Dock = DockStyle.Fill };
         _evGroup = evGroup;
@@ -1186,8 +1187,9 @@ public partial class Form1 : Form
         bool court = idx == 4;
 
         // court mode: collapse bottom dock + monitor pads, widen canvas
+        _taskCourt = court;
         _root.RowStyles[3].Height = court ? 0 : 180;
-        _centre.RowStyles[0].Height = court ? 0 : 132;   // timeline lanes
+        _centre.RowStyles[0].Height = court ? 0 : Math.Min(_lanes.DesiredHeight, 260);   // timeline lanes
         if (_bottomPanel is not null) _bottomPanel.Visible = !court;
         if (_fieldBox != null) _fieldBox.Visible = !court;
         _centre.ColumnStyles[0].Width = court ? 40 : 250;   // slim evidence rail keeps LOAD reachable
@@ -1249,6 +1251,11 @@ public partial class Form1 : Form
         };
         _lanes.SeekRequested += sec => _player?.TrySeek(TimeSpan.FromSeconds(sec));
         _lanes.Notify += s => _status.Text = s;
+        _lanes.LanesChanged += () =>
+        {
+            if (_centre is not null)
+                _centre.RowStyles[0].Height = _taskCourt ? 0 : Math.Min(_lanes.DesiredHeight, 260);
+        };
     }
 
     private async void LoadRefTrack()
