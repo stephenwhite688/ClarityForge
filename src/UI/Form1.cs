@@ -28,7 +28,7 @@ namespace ClarityForge.UI;
 public partial class Form1 : Form
 {
     // ---------- top bar ----------
-    private readonly Label _exhibitName = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 10f) };
+    private readonly Label _exhibitName = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 9f) };
     private readonly Label _hashBadge = new() { AutoSize = true, ForeColor = Color.FromArgb(120, 230, 160) };
     private readonly TextBox _caseId = new() { Width = 110 };
     private readonly TextBox _examiner = new() { Width = 110 };
@@ -264,13 +264,13 @@ public partial class Form1 : Form
         var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 2, Padding = new Padding(0, 0, 14, 0) };
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         bar.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 345));  // badge + Case ID + Examiner
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 335));  // badge + Case ID + Examiner
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));  // track name — takes what's left
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));    // Case/Examiner moved next to badge
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));  // MASTER toggle
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 400));  // transport — Play/Stop/Δ/position only; dose readout lives on the strip
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 265));  // RUN / Batch / A-B
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 355));  // transport — Play/Stop/Δ/position only; dose readout lives on the strip
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 262));  // RUN / Batch / A-B
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));   // opts moved to row 2
 
         var badge = new Label { Text = "■", ForeColor = Color.FromArgb(80, 200, 120), AutoSize = true, Font = new Font("Segoe UI", 12f) };
@@ -842,7 +842,7 @@ public partial class Form1 : Form
             // display; the full name is always in the tooltip, evidence info
             // and audit log
             var fn = _exhibit.FileName;
-            _exhibitName.Text = fn.Length > 40 ? fn[..37] + "…" : fn;
+            _exhibitName.Text = fn.Length > 56 ? fn[..53] + "…" : fn;
             _tip.SetToolTip(_exhibitName, fn);
             _hashBadge.Text = $"SHA-256 {_exhibit.Sha256[..12]}…  {(_exhibit.Sha256.Length == 64 ? "verified" : "")}";
             _evidenceInfo.Text =

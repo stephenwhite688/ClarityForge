@@ -1,4 +1,4 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Windows.Forms;
 
 namespace ClarityForge.UI.Controls;
@@ -9,8 +9,8 @@ namespace ClarityForge.UI.Controls;
 /// </summary>
 public sealed class TitledGroupBox : GroupBox
 {
-    private static readonly Font TitleFont = new("Segoe UI Semibold", 12f);
-    private static readonly Color TitleColor = Color.FromArgb(215, 222, 235);
+    private static readonly Font TitleFont = new("Segoe UI Semibold", 9f);
+    private static readonly Color TitleColor = Color.FromArgb(195, 203, 216);
     private static readonly Color BorderColor = Color.FromArgb(72, 82, 104);
 
     public TitledGroupBox()
@@ -18,10 +18,6 @@ public sealed class TitledGroupBox : GroupBox
         BackColor = Color.FromArgb(20, 21, 26);
         ForeColor = Color.Gainsboro;
     }
-
-    // reserve a full header strip: 12pt title + separator + padding
-    public override Rectangle DisplayRectangle
-        => new Rectangle(4, 34, Math.Max(0, Width - 8), Math.Max(0, Height - 38));
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -35,12 +31,10 @@ public sealed class TitledGroupBox : GroupBox
         if (!string.IsNullOrEmpty(Text))
         {
             var sz = TextRenderer.MeasureText(Text, TitleFont);
-            var tr = new Rectangle(10, 0, sz.Width + 14, sz.Height + 4);
+            var tr = new Rectangle(10, 1, sz.Width + 10, sz.Height + 2);
             using (var bg = new SolidBrush(BackColor))
                 g.FillRectangle(bg, tr);
-            TextRenderer.DrawText(g, Text, TitleFont, new Point(17, 4), TitleColor);
-            using (var sep = new Pen(Color.FromArgb(70, 82, 104)))
-                g.DrawLine(sep, 0, sz.Height + 8, r.Width - 1, sz.Height + 8);
+            TextRenderer.DrawText(g, Text, TitleFont, new Point(15, 2), TitleColor);
         }
     }
 }
