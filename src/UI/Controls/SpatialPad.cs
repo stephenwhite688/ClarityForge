@@ -119,7 +119,7 @@ public sealed class SpatialPad : Control
 
         if (!string.IsNullOrEmpty(Title))
             TextRenderer.DrawText(g, Title, new Font(Font.FontFamily, 7f, FontStyle.Bold),
-                new Point(r.Left, 1), Color.FromArgb(150, 170, 200));
+                new Point(r.Left, 0), Color.FromArgb(150, 170, 200));
 
         using var f = new Font(Font.FontFamily, 7f);
         // +90 azimuth = source LEFT -> drawn on pad's left quarter
