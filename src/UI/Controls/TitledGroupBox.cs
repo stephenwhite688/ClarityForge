@@ -19,6 +19,18 @@ public sealed class TitledGroupBox : GroupBox
         ForeColor = Color.Gainsboro;
     }
 
+    // Reserve extra room at the top so docked children don't paint over the
+    // 11pt title (standard GroupBox inset is sized for a smaller caption).
+    public override Rectangle DisplayRectangle
+    {
+        get
+        {
+            var r = base.DisplayRectangle;
+            const int extra = 8;
+            return new Rectangle(r.X, r.Y + extra, r.Width, Math.Max(0, r.Height - extra));
+        }
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
