@@ -36,7 +36,10 @@ public sealed class SpatialPad : Control
     private Rectangle Inner()
     {
         int m = 10;
-        return new Rectangle(m, m, Width - 2 * m, Height - 2 * m);
+        // titled pads reserve a taller top margin so the caption sits fully
+        // above the box instead of overlapping its top edge
+        int top = string.IsNullOrEmpty(Title) ? m : 20;
+        return new Rectangle(m, top, Width - 2 * m, Height - top - m);
     }
 
     // pad X -> azimuth: nx 0..1 maps +180 (rear) .. -180 (rear) through
@@ -119,7 +122,7 @@ public sealed class SpatialPad : Control
 
         if (!string.IsNullOrEmpty(Title))
             TextRenderer.DrawText(g, Title, new Font(Font.FontFamily, 7f, FontStyle.Bold),
-                new Point(r.Left, 0), Color.FromArgb(150, 170, 200));
+                new Point(r.Left, 4), Color.FromArgb(150, 170, 200));
 
         using var f = new Font(Font.FontFamily, 7f);
         // +90 azimuth = source LEFT -> drawn on pad's left quarter
