@@ -198,11 +198,11 @@ public partial class Form1 : Form
         centre.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         centre.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));   // timeline lanes
         centre.RowStyles.Add(new RowStyle(SizeType.Percent, 100));    // canvas
-        var evGroup = new GroupBox { Text = "Evidence Vault", Dock = DockStyle.Fill, ForeColor = Color.Gray };
+        var evGroup = new TitledGroupBox { Text = "Evidence Vault", Dock = DockStyle.Fill };
         _evGroup = evGroup;
         evGroup.Controls.Add(_evidenceInfo);
         evGroup.Controls.Add(_loadButton);
-        var fieldBox = new GroupBox { Text = "Monitor Field", Dock = DockStyle.Bottom, Height = 240, ForeColor = Color.Gray };
+        var fieldBox = new TitledGroupBox { Text = "Monitor Field", Dock = DockStyle.Bottom, Height = 240 };
         _fieldBox = fieldBox;
         var pads = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, Padding = new Padding(4, 2, 4, 2) };
         _fieldPad.Dock = DockStyle.None;
@@ -213,11 +213,11 @@ public partial class Form1 : Form
         evGroup.Controls.Add(fieldBox);
         centre.Controls.Add(evGroup, 0, 0);
         centre.SetRowSpan(evGroup, 2);
-        var lanesBox = new GroupBox { Text = "Timeline", Dock = DockStyle.Fill, ForeColor = Color.Gray };
+        var lanesBox = new TitledGroupBox { Text = "Timeline", Dock = DockStyle.Fill };
         _lanes.Dock = DockStyle.Fill;
         lanesBox.Controls.Add(_lanes);
         centre.Controls.Add(lanesBox, 1, 0);
-        var canvasBox = new GroupBox { Text = "Spectral Canvas", Dock = DockStyle.Fill, ForeColor = Color.Gray };
+        var canvasBox = new TitledGroupBox { Text = "Spectral Canvas", Dock = DockStyle.Fill };
         _canvas.Dock = DockStyle.Fill;
         canvasBox.Controls.Add(_canvas);
         centre.Controls.Add(canvasBox, 1, 1);
@@ -227,7 +227,7 @@ public partial class Form1 : Form
         var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));  // inspector hidden until toggled
-        var chainBox = new GroupBox { Text = "Processor Chain", Dock = DockStyle.Fill, ForeColor = Color.Gray };
+        var chainBox = new TitledGroupBox { Text = "Processor Chain", Dock = DockStyle.Fill };
         _nodes.Dock = DockStyle.Fill;
         chainBox.Controls.Add(_nodes);
         bottom.Controls.Add(chainBox, 0, 0);
