@@ -477,11 +477,14 @@ public sealed class SpectralCanvas : Control
             g.DrawLine(spPen, x, lr.Top, x, lr.Bottom);
         }
 
-        // label
-        string lbl = $"ENF {_enf.GridHz:F0} Hz grid · {meanF:F3} Hz · σ {_enf.FrequencyStdHz * 1000:F0} mHz"
+        // strip label — bold "ENF" tag like the other strips, stats alongside
+        var tagFont = new Font(Font, FontStyle.Bold);
+        TextRenderer.DrawText(g, "ENF", tagFont, new Point(lr.Left + 4, lr.Top + 2),
+            Color.FromArgb(140, 230, 170), Color.FromArgb(13, 14, 18));
+        string lbl = $"{_enf.GridHz:F0} Hz grid · {meanF:F3} Hz · σ {_enf.FrequencyStdHz * 1000:F0} mHz"
             + $" · lock {_enf.LockConfidence:P0} · conf {_enf.Confidence:F2}"
             + (_enf.SpliceSuspects.Count > 0 ? $" · {_enf.SpliceSuspects.Count} splice suspect(s)" : "");
-        TextRenderer.DrawText(g, lbl, Font, new Point(lr.Left + 4, lr.Top + 2), Color.FromArgb(140, 190, 160));
+        TextRenderer.DrawText(g, lbl, Font, new Point(lr.Left + 48, lr.Top + 4), Color.FromArgb(140, 190, 160));
     }
 
     /// <summary>Small name tags identifying the spectrogram plot and the time
