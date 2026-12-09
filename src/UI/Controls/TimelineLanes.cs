@@ -267,13 +267,15 @@ public sealed class TimelineLanes : Control
         int plotL = LabelW, plotR = Width - 6, plotW = Math.Max(10, plotR - plotL);
         if (_exhDuration <= 0 || Lanes.Count == 0) return;
 
-        // time ruler ticks
+        // time ruler ticks — grid lines stop at the last lane so unused
+        // space below doesn't read as an unlabelled strip
+        int lanesBottom = Math.Min(Height - 2, top + Lanes.Count * LaneH);
         using (var f = new Font(Font.FontFamily, 7f))
         {
             for (int sec = 0; sec <= (int)Math.Ceiling(_exhDuration); sec += Math.Max(1, (int)(_exhDuration / 8)))
             {
                 int x = plotL + (int)(sec / _exhDuration * plotW);
-                g.DrawLine(GridPen, x, top, x, Height - 2);
+                g.DrawLine(GridPen, x, top, x, lanesBottom);
                 TextRenderer.DrawText(g, $"{sec / 60:00}:{sec % 60:00}", f,
                     new Point(x + 2, top + 1), Color.FromArgb(90, 100, 115));
             }
@@ -309,7 +311,7 @@ public sealed class TimelineLanes : Control
         {
             int x = plotL + (int)(_playheadSec / _exhDuration * plotW);
             using var pen = new Pen(Color.FromArgb(255, 90, 90), 1.5f);
-            g.DrawLine(pen, x, top, x, Height - 2);
+            g.DrawLine(pen, x, top, x, lanesBottom);
         }
     }
 
