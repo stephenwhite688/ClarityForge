@@ -131,9 +131,7 @@ public partial class Form1 : Form
     private bool _taskCourt;
     private readonly Dictionary<Control, PopOutState> _popouts = new();
     private readonly ComboBox _taskPreset = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
-    private readonly CheckBox _touchCheck = new() { Text = "TOUCH MODE", AutoSize = true };
     private readonly CheckBox _lockCheck = new() { Text = "LOCK", AutoSize = true };
-    private float _uiScale = 1f;
 
     private static readonly (string Key, string Title)[] ChainDefs =
     {
@@ -432,8 +430,6 @@ public partial class Form1 : Form
         strip.Controls.Add(new Label { Text = "Task", AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(10, 6, 0, 0) });
         strip.Controls.Add(_taskPreset);
         strip.Controls.Add(_hpProfile);
-        _touchCheck.CheckedChanged += (_, _) => ApplyUiScale(_touchCheck.Checked ? 1.25f : 1f);
-        strip.Controls.Add(_touchCheck);
         _lockCheck.CheckedChanged += (_, _) =>
         {
             bool locked = _lockCheck.Checked;
@@ -508,7 +504,6 @@ public partial class Form1 : Form
         _tip.SetToolTip(_transcribeButton, "Offline speech-to-text with word timestamps + speaker ID");
         _tip.SetToolTip(_reportButton, "Show the forensic report in the inspector");
         _tip.SetToolTip(_inspectButton, "Show / hide the inspector panel (audit, params, transcript, presets)");
-        _tip.SetToolTip(_touchCheck, "Touch mode — larger UI scale for touchscreens");
         _tip.SetToolTip(_lockCheck, "Forensic lock — disable chain & inspector edits");
         _tip.SetToolTip(_taskPreset, "Task presets — rearrange panels for common workflows");
         _tip.SetToolTip(_hpProfile, "Headphone compensation profile — adjusts calibration offset");
@@ -1228,19 +1223,6 @@ public partial class Form1 : Form
                 _status.Text = "Default layout restored";
                 break;
         }
-    }
-
-    // ================= touch mode / lock =================
-    private void ApplyUiScale(float target)
-    {
-        if (Math.Abs(target - _uiScale) < 0.001f) return;
-        float f = target / _uiScale;
-        Scale(new SizeF(f, f));
-        _uiScale = target;
-        _status.Text = target > 1f
-            ? "TOUCH CONSOLE MODE — controls enlarged 25%"
-            : "UI scale restored";
-        _inspector.AppendAudit($"ui scale -> {target:0.00}x");
     }
 
     // ================= timeline lanes =================
