@@ -379,7 +379,7 @@ public sealed class SpectralCanvas : Control
         using var edge = new Pen(Color.FromArgb(60, WaveColor));
         g.DrawRectangle(edge, wr);
         TextRenderer.DrawText(g, "WAVEFORM", new Font(Font.FontFamily, 7f, FontStyle.Bold),
-            new Point(wr.Right - 62, wr.Top + 2), Color.FromArgb(120, 200, 255));
+            new Point(wr.Left + 4, wr.Top + 2), Color.FromArgb(120, 200, 255));
     }
 
     private void DrawAxes(Graphics g, Rectangle r)
@@ -482,10 +482,6 @@ public sealed class SpectralCanvas : Control
             + $" · lock {_enf.LockConfidence:P0} · conf {_enf.Confidence:F2}"
             + (_enf.SpliceSuspects.Count > 0 ? $" · {_enf.SpliceSuspects.Count} splice suspect(s)" : "");
         TextRenderer.DrawText(g, lbl, Font, new Point(lr.Left + 4, lr.Top + 2), Color.FromArgb(140, 190, 160));
-        var enff = new Font(Font.FontFamily, 7f, FontStyle.Bold);
-        var enfSz = TextRenderer.MeasureText("ENF", enff);
-        TextRenderer.DrawText(g, "ENF", enff,
-            new Point(lr.Right - enfSz.Width - 4, lr.Top + 2), Color.FromArgb(120, 220, 160));
     }
 
     /// <summary>Small name tags identifying the spectrogram plot and the time
@@ -493,13 +489,11 @@ public sealed class SpectralCanvas : Control
     private void DrawBandTags(Graphics g, Rectangle r)
     {
         var f = new Font(Font.FontFamily, 7f, FontStyle.Bold);
-        var specSz = TextRenderer.MeasureText("SPECTROGRAM", f);
         TextRenderer.DrawText(g, "SPECTROGRAM", f,
-            new Point(r.Right - specSz.Width - 4, r.Top + 2), Color.FromArgb(165, 180, 220));
+            new Point(r.Left + 4, r.Top + 2), Color.FromArgb(165, 180, 220));
         int tickY = _enf != null ? Height - 24 : r.Bottom;
-        var timeSz = TextRenderer.MeasureText("TIME", f);
         TextRenderer.DrawText(g, "TIME", f,
-            new Point(Width - timeSz.Width - 6, tickY + 2), Color.FromArgb(150, 160, 180));
+            new Point(4, tickY + 2), Color.FromArgb(150, 160, 180));
     }
 
     private static double NiceStep(double raw)
