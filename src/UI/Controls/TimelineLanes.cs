@@ -63,8 +63,8 @@ public sealed class TimelineLanes : Control
     public event Action? LanesChanged;
 
     /// <summary>Row height needed for the pane title inset (~36px), header,
-    /// every lane, and one labelled spare slot for additional tracks.</summary>
-    public int DesiredHeight => Math.Max(80, 36 + HeaderH + (Lanes.Count + 1) * LaneH + 8);
+    /// and every lane.</summary>
+    public int DesiredHeight => Math.Max(80, 36 + HeaderH + Lanes.Count * LaneH + 8);
 
     // ---- state ----
     private const int HeaderH = 30;
@@ -277,10 +277,7 @@ public sealed class TimelineLanes : Control
         int plotL = LabelW, plotR = Width - 6, plotW = Math.Max(10, plotR - plotL);
         if (_exhDuration <= 0 || Lanes.Count == 0) return;
 
-        // one labelled spare slot under the real lanes — makes clear the
-        // space is an empty lane for additional tracks, not missing content
-        bool showSpare = top + (Lanes.Count + 1) * LaneH <= Height;
-        int lanesBottom = Math.Min(Height - 2, top + (Lanes.Count + (showSpare ? 1 : 0)) * LaneH);
+        int lanesBottom = Math.Min(Height - 2, top + Lanes.Count * LaneH);
         using (var f = new Font(Font.FontFamily, 7f))
         {
             for (int sec = 0; sec <= (int)Math.Ceiling(_exhDuration); sec += Math.Max(1, (int)(_exhDuration / 8)))
@@ -315,17 +312,6 @@ public sealed class TimelineLanes : Control
             // pins: A green, B orange — positioned at file-time × CompK + offset
             DrawPin(g, lane, lane.PinA, plotL, plotW, y0, LaneH, Color.FromArgb(90, 220, 120), "A");
             DrawPin(g, lane, lane.PinB, plotL, plotW, y0, LaneH, Color.FromArgb(255, 170, 80), "B");
-        }
-
-        if (showSpare)
-        {
-            int y0 = top + Lanes.Count * LaneH;
-            using (var bg = new SolidBrush(Color.FromArgb(14, 15, 19)))
-                g.FillRectangle(bg, new Rectangle(0, y0, Width, LaneH));
-            g.DrawLine(GridPen, 0, y0 + LaneH - 1, Width, y0 + LaneH - 1);
-            TextRenderer.DrawText(g, "SPARE", Font, new Point(4, y0 + 5), Color.FromArgb(120, 220, 255));
-            TextRenderer.DrawText(g, "empty lane — load a reference track to compare",
-                new Font(Font.FontFamily, 8f), new Point(plotL + 6, y0 + 8), Color.FromArgb(130, 140, 155));
         }
 
         // playhead
