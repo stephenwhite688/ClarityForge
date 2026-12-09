@@ -182,6 +182,10 @@ public partial class Form1 : Form
     {
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(6) };
         _root = root;
+        // explicit 100% column — without it the single column defaults to
+        // AutoSize and grows to the widest child's preferred width (the node
+        // graph's scrollable content ~1645px), pushing every row off-screen right
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));   // top bar (2 rows)
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));   // evidence strip (wraps to 2 rows)
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // centre row
@@ -225,9 +229,10 @@ public partial class Form1 : Form
         AddPopOutButton(canvasBox, "⧉ CANVAS");
         root.Controls.Add(centre, 0, 2);
 
-        var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
+        var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));  // inspector hidden until toggled
+        bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var chainBox = new TitledGroupBox { Text = "Processor Chain", Dock = DockStyle.Fill };
         _nodes.Dock = DockStyle.Fill;
         chainBox.Controls.Add(_nodes);
