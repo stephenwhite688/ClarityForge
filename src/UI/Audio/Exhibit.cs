@@ -339,6 +339,35 @@ public sealed class Exhibit : IDisposable
     public void ApplyDeleteRegion(double startSec, double endSec)
         => ApplyGainRegion(startSec, endSec, -100.0);
 
+    /// <summary>Writes processed interleaved PCM back over
+    /// [startFrame, endFrame) with raised-cosine edge blends against the
+    /// unprocessed audio so region boundaries don't click. Marks dirty —
+    /// caller flushes the working copy afterwards.</summary>
+    public void CommitRegion(int startFrame, int endFrame, float[] processed)
+    {
+        int ch = Channels;
+        int len = endFrame - startFrame;
+        if (len <= 0 || processed.Length != len * ch)
+            throw new ArgumentException("processed buffer length mismatch");
+        if (len < 8)
+        {
+            Array.Copy(processed, 0, Samples, startFrame * ch, processed.Length);
+            _dirty = true;
+            return;
+        }
+        int edge = Math.Max(1, Math.Min(len / 4, SampleRate / 100));   // ≤10 ms
+        for (int i = 0; i < len; i++)
+        {
+            double wIn = i < edge ? (double)i / edge : 1.0;
+            double wOut = i >= len - edge ? (double)(len - 1 - i) / edge : 1.0;
+            double w = Math.Min(wIn, wOut);
+            int dst = (startFrame + i) * ch;
+            for (int c = 0; c < ch; c++)
+                Samples[dst + c] = (float)(Samples[dst + c] * (1 - w) + processed[i * ch + c] * w);
+        }
+        _dirty = true;
+    }
+
     /// <summary>Writes the current buffer to the working-copy WAV (next to
     /// the output dir is the caller's problem — we use a temp-adjacent path
     /// under the source's directory).</summary>

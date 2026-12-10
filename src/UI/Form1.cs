@@ -1244,6 +1244,7 @@ public partial class Form1 : Form
         };
         _lanes.SeekRequested += sec => _player?.TrySeek(TimeSpan.FromSeconds(sec));
         _lanes.ExtractRegionRequested += ExtractPinRegion;
+        _lanes.EnhanceRegionRequested += EnhancePinRegion;
         _lanes.Notify += s => _status.Text = s;
         _lanes.LanesChanged += () =>
         {
@@ -1409,6 +1410,73 @@ public partial class Form1 : Form
             FileShare.Read, 1 << 20, FileOptions.SequentialScan | FileOptions.Asynchronous);
         var hash = await System.Security.Cryptography.SHA256.HashDataAsync(fs);
         return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    /// <summary>Runs the enabled chain processors on just the pinned
+    /// region of the working buffer, splices the result back with
+    /// edge crossfades, then flushes the working copy. The original
+    /// file is untouched; every processor's outcome is audit-logged.</summary>
+    private async void EnhancePinRegion(double startSec, double endSec)
+    {
+        if (_exhibit == null) return;
+        var options = BuildOptions();
+        var procs = RestorationPipeline.BuildProcessorList(options)
+            .Where(p => p.Proc is not null).ToList();
+        if (procs.Count == 0) { _status.Text = "No processors enabled in the chain"; return; }
+
+        int sr = _exhibit.SampleRate, ch = _exhibit.Channels;
+        int sFrame = Math.Clamp((int)(startSec * sr), 0, (int)_exhibit.TotalFrames);
+        int eFrame = Math.Clamp((int)(endSec * sr), sFrame, (int)_exhibit.TotalFrames);
+        int len = eFrame - sFrame;
+        if (len < sr / 20)
+        { _status.Text = "Region too short for enhancement (need ≥ 50 ms)"; return; }
+
+        _status.Text = $"Enhancing pinned region {startSec:F2}-{endSec:F2}s " +
+            $"({procs.Count} processors)…";
+        try
+        {
+            var region = new float[len * ch];
+            Array.Copy(_exhibit.Samples, sFrame * ch, region, 0, region.Length);
+
+            var applied = new List<string>();
+            var failed = new List<string>();
+            var auditLines = new List<string>();
+            await Task.Run(() =>
+            {
+                foreach (var (proc, _) in procs)
+                {
+                    var p = proc!;
+                    try
+                    {
+                        var stats = p.Process(region, ch, sr, CancellationToken.None);
+                        applied.Add(p.Id);
+                        string sj = JsonSerializer.Serialize(stats);
+                        auditLines.Add($"region enhance {p.Name} [{p.Id}]: " +
+                            (sj.Length > 400 ? sj[..400] + "…" : sj));
+                    }
+                    catch (Exception ex)
+                    {
+                        failed.Add(p.Name);
+                        auditLines.Add($"region enhance {p.Name} FAILED: {ex.Message}");
+                    }
+                }
+            });
+
+            _exhibit.CommitRegion(sFrame, eFrame, region);
+            await FlushWorkingCopy();
+            _ = RefreshSpectrogramAsync();
+            foreach (var line in auditLines) _inspector.AppendAudit(line);
+            _inspector.AppendAudit($"region enhance {startSec:F2}-{endSec:F2}s " +
+                $"frames {sFrame}-{eFrame}: [{string.Join(", ", applied)}]" +
+                (failed.Count > 0 ? $" failed: {string.Join(", ", failed)}" : ""));
+            _status.Text = $"Region enhanced — {applied.Count} processors applied" +
+                (failed.Count > 0 ? $", {failed.Count} failed" : "");
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"Region enhance failed: {ex.Message}";
+            _inspector.AppendAudit($"region enhance FAILED {ex.Message}");
+        }
     }
 
     // ================= dosimeter =================

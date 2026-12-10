@@ -204,40 +204,7 @@ public sealed class RestorationPipeline
         }
 
         // ---- Process chain (default order, or ChainOrder override) ----
-        var processors = new List<(IAudioProcessor? Proc, string Stage)>
-        {
-            (_options.Declip, "declip"),
-            (_options.Declick, "declick"),
-            (_options.Decrackle, "decrackle"),
-            (_options.Dethump, "dethump"),
-            (_options.SpectralRepair, "spectralrepair"),
-            (_options.ToneNotch, "tonenotch"),
-            (_options.Dehum, "dehum"),
-            (_options.Dehiss, "dehiss"),
-            (_options.Dereverb, "dereverb"),
-            (_options.VoiceIsolation, "voiceiso"),
-            (_options.NeuralDenoise, "neuraldenoise"),
-            (_options.AdaptiveComb, "adaptivecomb"),
-            (_options.WhisperBoost, "whisperboost"),
-            (_options.BandwidthExtension, "bandwidthext"),
-            (_options.EqMatch, "eqmatch"),
-            (_options.Loudness, "loudnorm"),
-            (_options.Ambisonics, "ambisonics"),
-            (_options.SpeakerSeparation, "speakersep"),
-        };
-
-        if (_options.ChainOrder is { Count: > 0 } order)
-        {
-            var pos = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < order.Count; i++)
-                pos.TryAdd(order[i], i);
-            // Stable sort: listed processors by requested position, the
-            // rest keep default order at the end.
-            processors = processors
-                .OrderBy(p => pos.TryGetValue(p.Proc?.Id ?? "", out var pi)
-                    ? pi : int.MaxValue)
-                .ToList();
-        }
+        var processors = BuildProcessorList(_options);
 
         int step = 0, totalSteps = processors.Count(p => p.Proc is not null);
         foreach (var (proc, _) in processors)
@@ -610,6 +577,48 @@ public sealed class RestorationPipeline
         catch { }
 
         return snap;
+    }
+
+    /// <summary>Ordered processor list for an options object — the same
+    /// list the pipeline runs, also used for region-scoped enhancement so
+    /// pin-region runs honour the UI chain order.</summary>
+    public static List<(IAudioProcessor? Proc, string Stage)> BuildProcessorList(RestorationOptions options)
+    {
+        var processors = new List<(IAudioProcessor? Proc, string Stage)>
+        {
+            (options.Declip, "declip"),
+            (options.Declick, "declick"),
+            (options.Decrackle, "decrackle"),
+            (options.Dethump, "dethump"),
+            (options.SpectralRepair, "spectralrepair"),
+            (options.ToneNotch, "tonenotch"),
+            (options.Dehum, "dehum"),
+            (options.Dehiss, "dehiss"),
+            (options.Dereverb, "dereverb"),
+            (options.VoiceIsolation, "voiceiso"),
+            (options.NeuralDenoise, "neuraldenoise"),
+            (options.AdaptiveComb, "adaptivecomb"),
+            (options.WhisperBoost, "whisperboost"),
+            (options.BandwidthExtension, "bandwidthext"),
+            (options.EqMatch, "eqmatch"),
+            (options.Loudness, "loudnorm"),
+            (options.Ambisonics, "ambisonics"),
+            (options.SpeakerSeparation, "speakersep"),
+        };
+
+        if (options.ChainOrder is { Count: > 0 } order)
+        {
+            var pos = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < order.Count; i++)
+                pos.TryAdd(order[i], i);
+            // Stable sort: listed processors by requested position, the
+            // rest keep default order at the end.
+            processors = processors
+                .OrderBy(p => pos.TryGetValue(p.Proc?.Id ?? "", out var pi)
+                    ? pi : int.MaxValue)
+                .ToList();
+        }
+        return processors;
     }
 
     private static async Task<string> Sha256FileAsync(string path, CancellationToken ct)

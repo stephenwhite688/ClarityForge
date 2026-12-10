@@ -57,6 +57,8 @@ public sealed class TimelineLanes : Control
     public event Action? ClearPinsRequested;
     /// <summary>(startSec, endSec) exhibit-axis seconds from EXHIBIT lane pins.</summary>
     public event Action<double, double>? ExtractRegionRequested;
+    /// <summary>(startSec, endSec) exhibit-axis seconds from EXHIBIT lane pins.</summary>
+    public event Action<double, double>? EnhanceRegionRequested;
     /// <summary>(laneIndex, exhibit-axis seconds)</summary>
     public event Action<int, double>? LaneClicked;
     public event Action<double>? SeekRequested;
@@ -81,7 +83,7 @@ public sealed class TimelineLanes : Control
     private double _lastClickExh = -1;
     private int _selected = -1;
 
-    private readonly Button _loadBtn, _pinABtn, _pinBBtn, _measureBtn, _compBtn, _remBtn, _clearBtn, _extractBtn;
+    private readonly Button _loadBtn, _pinABtn, _pinBBtn, _measureBtn, _compBtn, _remBtn, _clearBtn, _extractBtn, _enhanceBtn;
     private readonly Label _info;
     private static readonly Pen GridPen = new(Color.FromArgb(55, 65, 82));
 
@@ -104,12 +106,13 @@ public sealed class TimelineLanes : Control
         _remBtn = MkBtn("Remove");
         _clearBtn = MkBtn("Clear pins");
         _extractBtn = MkBtn("Extract");
+        _enhanceBtn = MkBtn("Enhance");
         _info = new Label
         {
             AutoSize = true, ForeColor = Color.FromArgb(140, 150, 165),
             Padding = new Padding(8, 6, 0, 0), Text = "timeline lanes",
         };
-        head.Controls.AddRange(new Control[] { _loadBtn, _pinABtn, _pinBBtn, _measureBtn, _compBtn, _remBtn, _clearBtn, _extractBtn, _info });
+        head.Controls.AddRange(new Control[] { _loadBtn, _pinABtn, _pinBBtn, _measureBtn, _compBtn, _remBtn, _clearBtn, _extractBtn, _enhanceBtn, _info });
         Controls.Add(head);
 
         _loadBtn.Click += (_, _) => LoadRefRequested?.Invoke();
@@ -119,7 +122,8 @@ public sealed class TimelineLanes : Control
         _compBtn.Click += (_, _) => CompensateRequested?.Invoke();
         _remBtn.Click += (_, _) => RemoveRequested?.Invoke();
         _clearBtn.Click += (_, _) => ClearPinsRequested?.Invoke();
-        _extractBtn.Click += (_, _) => RequestExtract();
+        _extractBtn.Click += (_, _) => { if (TryGetPinRegion(out var s, out var e)) ExtractRegionRequested?.Invoke(s, e); };
+        _enhanceBtn.Click += (_, _) => { if (TryGetPinRegion(out var s, out var e)) EnhanceRegionRequested?.Invoke(s, e); };
     }
 
     private static Button MkBtn(string text) => new()
@@ -257,16 +261,19 @@ public sealed class TimelineLanes : Control
         Notify?.Invoke($"{lane.Name} pin {(isA ? "A" : "B")} @ {fileT:F3}s (file time)");
     }
 
-    private void RequestExtract()
+    /// <summary>Resolves the EXHIBIT lane's Pin A/B into an ordered
+    /// exhibit-axis second range; reports problems via <see cref="Notify"/>.</summary>
+    public bool TryGetPinRegion(out double startSec, out double endSec)
     {
-        if (Lanes.Count == 0) { Notify?.Invoke("no exhibit loaded"); return; }
+        startSec = endSec = 0;
+        if (Lanes.Count == 0) { Notify?.Invoke("no exhibit loaded"); return false; }
         var lane = Lanes[0];
         if (lane.PinA is not { } a || lane.PinB is not { } b)
-        { Notify?.Invoke("set Pin A and Pin B on the EXHIBIT lane first"); return; }
+        { Notify?.Invoke("set Pin A and Pin B on the EXHIBIT lane first"); return false; }
         double sa = lane.OffsetSec + a * lane.CompK, sb = lane.OffsetSec + b * lane.CompK;
-        double s = Math.Min(sa, sb), e = Math.Max(sa, sb);
-        if (e - s < 0.01) { Notify?.Invoke("pins too close — need at least 10 ms"); return; }
-        ExtractRegionRequested?.Invoke(s, e);
+        startSec = Math.Min(sa, sb); endSec = Math.Max(sa, sb);
+        if (endSec - startSec < 0.01) { Notify?.Invoke("pins too close — need at least 10 ms"); return false; }
+        return true;
     }
 
     // ================= peaks =================
