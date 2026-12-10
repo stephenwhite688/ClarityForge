@@ -27,6 +27,9 @@ public sealed class InspectorPanel : Panel
         BorderStyle = BorderStyle.None,
     };
 
+    // Voice tab — sliders for voiceiso / neuralden / spksep overrides
+    public readonly VoicePanel Voice = new();
+
     // Presets tab
     public readonly ListBox PresetList = new()
     {
@@ -95,6 +98,7 @@ public sealed class InspectorPanel : Panel
         AddPage("Audit", Audit);
         AddPage("File", FileInfo);
         AddPage("Params", Params);
+        AddPage("Voice", Voice);
         AddPage("Vowel", Vowel);
         AddPage("Transcript", Transcript);
 

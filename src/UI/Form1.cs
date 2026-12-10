@@ -554,6 +554,8 @@ public partial class Form1 : Form
             _player?.TrySeek(TimeSpan.FromSeconds(sec));
         _inspector.Transcript.MarkerRequested += (sec, label) =>
             _canvas.AddMarker(sec, $"\"{label}\"", Color.FromArgb(120, 200, 255));
+        _inspector.Voice.ParamChanged += SetParamOverride;
+        _inspector.Voice.SyncFromParams(_inspector.Params.Text);
         _canvas.ActionRequested += OnCanvasAction;
         _canvas.EnfMatchRequested += EnfMatchClicked;
         _canvas.ViewChanged += () =>
@@ -2146,6 +2148,29 @@ public partial class Form1 : Form
         ["eqmatch"] = "eqmatch", ["loudness"] = "loudnorm",
         ["ambi"] = "ambisonics", ["spksep"] = "speakersep",
     };
+
+    /// <summary>Voice-panel slider → Params override line. Replaces an
+    /// existing <c>proc.prop = value</c> line or appends one.</summary>
+    private void SetParamOverride(string key, string value)
+    {
+        var lines = _inspector.Params.Text.Split('\n')
+            .Select(l => l.TrimEnd('\r')).ToList();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var l = lines[i].Trim();
+            int eq = l.IndexOf('=');
+            if (eq <= 0) continue;
+            if (string.Equals(l[..eq].Trim().Replace(" ", ""), key,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                lines[i] = $"{key} = {value}";
+                _inspector.Params.Text = string.Join('\n', lines);
+                return;
+            }
+        }
+        _inspector.Params.Text = _inspector.Params.Text.TrimEnd() +
+            $"\n{key} = {value}";
+    }
 
     private void ApplyParamOverrides(RestorationOptions o)
     {
