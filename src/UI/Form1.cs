@@ -227,7 +227,8 @@ public partial class Form1 : Form
         var laneStrip = new FlowLayoutPanel
         {
             FlowDirection = FlowDirection.LeftToRight, WrapContents = false,
-            AutoSize = true, BackColor = lanesBox.BackColor,
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = lanesBox.BackColor,
             Margin = Padding.Empty, Padding = Padding.Empty,
             Location = new Point(92, 3),
         };
