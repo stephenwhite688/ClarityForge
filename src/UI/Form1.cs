@@ -880,6 +880,7 @@ public partial class Form1 : Form
             _canvas.SetEnfReport(null);
             _enfReport = null;
             _ = AnalyzeEnfAsync(ex);
+            _ = AnalyzeSplicesAsync(ex);
             _inspector.Vowel.SetTrack(new List<FormantPoint>());
             _ = AnalyzeFormantsAsync(ex);
 
@@ -927,6 +928,45 @@ public partial class Form1 : Form
         catch (Exception ex2)
         {
             _inspector.AppendAudit($"ENF analysis failed: {ex2.Message}");
+        }
+    }
+
+    // ================= splice / edit suspects =================
+    /// <summary>Runs the spectral-discontinuity edit scan in the
+    /// background and flags suspects on the canvas — the "look here"
+    /// markers that tell the examiner where to examine closely.</summary>
+    private async Task AnalyzeSplicesAsync(Exhibit ex)
+    {
+        try
+        {
+            // cap at ~10 minutes like ENF — the sliding-window FFT scan is
+            // O(n); longer files get the head analysed
+            var report = await Task.Run(() =>
+            {
+                long maxFrames = ex.SampleRate * 600;
+                int frames = (int)Math.Min(ex.TotalFrames, maxFrames);
+                return new SpliceDetector().Analyze(
+                    ex.Samples.AsSpan(0, frames * ex.Channels), ex.Channels, ex.SampleRate);
+            });
+            if (!ReferenceEquals(ex, _exhibit)) return; // stale load
+
+            // paint the strongest suspects; cap so the canvas stays readable
+            var shown = report.Candidates.OrderByDescending(c => c.Score).Take(40)
+                .OrderBy(c => c.FrameIndex).ToList();
+            foreach (var c in shown)
+                _canvas.AddMarker(c.TimeSeconds, $"✂{c.Score:F0}",
+                    Color.FromArgb(255, 110, 90));
+
+            _inspector.AppendAudit(
+                $"splice scan: {report.Candidates.Count} edit suspect(s) in " +
+                $"{report.WindowsAnalyzed} windows" +
+                (report.Candidates.Count > shown.Count ? $" ({shown.Count} flagged)" : ""));
+            if (report.Candidates.Count > 0)
+                _status.Text += $"  |  {report.Candidates.Count} edit suspect(s) flagged";
+        }
+        catch (Exception ex2)
+        {
+            _inspector.AppendAudit($"splice scan failed: {ex2.Message}");
         }
     }
 
