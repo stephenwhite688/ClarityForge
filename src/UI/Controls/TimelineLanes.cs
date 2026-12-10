@@ -66,13 +66,14 @@ public sealed class TimelineLanes : Control
     /// <summary>Fired when the lane count changes so the host can resize the row.</summary>
     public event Action? LanesChanged;
 
-    /// <summary>Row height needed for the pane title inset (~36px), header,
-    /// and every lane.</summary>
-    public int DesiredHeight => Math.Max(80, 36 + HeaderH + Lanes.Count * LaneH + 8);
+    /// <summary>Row height needed for the pane title inset (~36px) and
+    /// every lane. The button strip lives on the group-box caption, so
+    /// no header row is reserved here.</summary>
+    public int DesiredHeight => Math.Max(48, 36 + Lanes.Count * LaneH + 8);
 
     // ---- state ----
-    private const int HeaderH = 30;
     private const int LaneH = 26;
+    private static readonly Pen GridPen = new(Color.FromArgb(55, 65, 82));
     // shared time axis: same x-extent as SpectralCanvas.PlotRect (46px axis, 4px right)
     private const int AxisW = 46;
     private const int AxisR = 4;
@@ -83,55 +84,16 @@ public sealed class TimelineLanes : Control
     private double _lastClickExh = -1;
     private int _selected = -1;
 
-    private readonly Button _loadBtn, _pinABtn, _pinBBtn, _measureBtn, _compBtn, _remBtn, _clearBtn, _extractBtn, _enhanceBtn;
-    private readonly Label _info;
-    private static readonly Pen GridPen = new(Color.FromArgb(55, 65, 82));
+    /// <summary>Optional inline status target — the host's caption-strip
+    /// label. Falls back to <see cref="Notify"/> (status bar) when unset.</summary>
+    public Action<string>? StatusSink;
 
     public TimelineLanes()
     {
         DoubleBuffered = true;
         BackColor = Color.FromArgb(16, 18, 24);
         ForeColor = Color.Gainsboro;
-
-        var head = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top, Height = HeaderH, FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false, Padding = new Padding(4, 3, 4, 0),
-        };
-        _loadBtn = MkBtn("+ Ref track");
-        _pinABtn = MkBtn("Pin A");
-        _pinBBtn = MkBtn("Pin B");
-        _measureBtn = MkBtn("Measure drift");
-        _compBtn = MkBtn("Compensate");
-        _remBtn = MkBtn("Remove");
-        _clearBtn = MkBtn("Clear pins");
-        _extractBtn = MkBtn("Extract");
-        _enhanceBtn = MkBtn("Enhance");
-        _info = new Label
-        {
-            AutoSize = true, ForeColor = Color.FromArgb(140, 150, 165),
-            Padding = new Padding(8, 6, 0, 0), Text = "timeline lanes",
-        };
-        head.Controls.AddRange(new Control[] { _loadBtn, _pinABtn, _pinBBtn, _measureBtn, _compBtn, _remBtn, _clearBtn, _extractBtn, _enhanceBtn, _info });
-        Controls.Add(head);
-
-        _loadBtn.Click += (_, _) => LoadRefRequested?.Invoke();
-        _pinABtn.Click += (_, _) => SetPin(true);
-        _pinBBtn.Click += (_, _) => SetPin(false);
-        _measureBtn.Click += (_, _) => MeasureRequested?.Invoke();
-        _compBtn.Click += (_, _) => CompensateRequested?.Invoke();
-        _remBtn.Click += (_, _) => RemoveRequested?.Invoke();
-        _clearBtn.Click += (_, _) => ClearPinsRequested?.Invoke();
-        _extractBtn.Click += (_, _) => { if (TryGetPinRegion(out var s, out var e)) ExtractRegionRequested?.Invoke(s, e); };
-        _enhanceBtn.Click += (_, _) => { if (TryGetPinRegion(out var s, out var e)) EnhanceRegionRequested?.Invoke(s, e); };
     }
-
-    private static Button MkBtn(string text) => new()
-    {
-        Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat,
-        ForeColor = Color.Gainsboro, BackColor = Color.FromArgb(38, 42, 52),
-        Margin = new Padding(2, 1, 2, 1), Font = new Font("Segoe UI", 8f),
-    };
 
     // ================= public API =================
     public void SetExhibitDuration(double sec) { _exhDuration = Math.Max(0.001, sec); Invalidate(); }
@@ -151,7 +113,25 @@ public sealed class TimelineLanes : Control
     public int SelectedIndex => _selected;
     public Lane? Selected => _selected >= 0 && _selected < Lanes.Count ? Lanes[_selected] : null;
 
-    public void NotifyStatus(string s) { _info.Text = s; }
+    public void NotifyStatus(string s)
+    {
+        if (StatusSink is not null) StatusSink(s); else Notify?.Invoke(s);
+    }
+
+    // ================= caption-strip actions =================
+    // The host parents the button strip on the group-box caption and
+    // routes clicks here — the lanes control itself has no chrome.
+    public void RequestLoadRef() => LoadRefRequested?.Invoke();
+    public void PinA() => SetPin(true);
+    public void PinB() => SetPin(false);
+    public void RequestMeasure() => MeasureRequested?.Invoke();
+    public void RequestCompensate() => CompensateRequested?.Invoke();
+    public void RequestRemove() => RemoveRequested?.Invoke();
+    public void RequestClearPins() => ClearPinsRequested?.Invoke();
+    public void RequestExtract()
+    { if (TryGetPinRegion(out var s, out var e)) ExtractRegionRequested?.Invoke(s, e); }
+    public void RequestEnhance()
+    { if (TryGetPinRegion(out var s, out var e)) EnhanceRegionRequested?.Invoke(s, e); }
 
     public void AddExhibitLane(Exhibit ex)
     {
@@ -311,7 +291,7 @@ public sealed class TimelineLanes : Control
     {
         var g = e.Graphics;
         g.Clear(BackColor);
-        int top = HeaderH;
+        int top = 0;
         int plotL = AxisW, plotR = Width - AxisR, plotW = Math.Max(10, plotR - plotL);
         if (_exhDuration <= 0 || Lanes.Count == 0) return;
 
@@ -441,8 +421,7 @@ public sealed class TimelineLanes : Control
 
     private int LaneAt(int y)
     {
-        if (y < HeaderH) return -1;
-        int li = (y - HeaderH) / LaneH;
+        int li = y / LaneH;
         return li >= 0 && li < Lanes.Count ? li : -1;
     }
 

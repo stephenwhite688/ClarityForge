@@ -221,6 +221,41 @@ public partial class Form1 : Form
         _lanes.Dock = DockStyle.Fill;
         lanesBox.Controls.Add(_lanes);
         centre.Controls.Add(lanesBox, 1, 0);
+
+        // lane commands live on the "Timeline" caption band, right of the
+        // title text — the lanes control itself is chrome-free
+        var laneStrip = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.LeftToRight, WrapContents = false,
+            AutoSize = true, BackColor = lanesBox.BackColor,
+            Margin = Padding.Empty, Padding = Padding.Empty,
+            Location = new Point(92, 3),
+        };
+        Button LBtn(string t) => new()
+        {
+            Text = t, AutoSize = true, FlatStyle = FlatStyle.Flat,
+            ForeColor = Color.Gainsboro, BackColor = Color.FromArgb(38, 42, 52),
+            Margin = new Padding(2, 0, 2, 0), Font = new Font("Segoe UI", 8f),
+        };
+        var laneInfo = new Label
+        {
+            AutoSize = true, ForeColor = Color.FromArgb(140, 150, 165),
+            Font = new Font("Segoe UI", 8f), Margin = new Padding(10, 4, 0, 0),
+        };
+        var bLoad = LBtn("+ Ref track"); bLoad.Click += (_, _) => _lanes.RequestLoadRef();
+        var bA = LBtn("Pin A"); bA.Click += (_, _) => _lanes.PinA();
+        var bB = LBtn("Pin B"); bB.Click += (_, _) => _lanes.PinB();
+        var bM = LBtn("Measure drift"); bM.Click += (_, _) => _lanes.RequestMeasure();
+        var bC = LBtn("Compensate"); bC.Click += (_, _) => _lanes.RequestCompensate();
+        var bR = LBtn("Remove"); bR.Click += (_, _) => _lanes.RequestRemove();
+        var bX = LBtn("Clear pins"); bX.Click += (_, _) => _lanes.RequestClearPins();
+        var bE = LBtn("Extract"); bE.Click += (_, _) => _lanes.RequestExtract();
+        var bH = LBtn("Enhance"); bH.Click += (_, _) => _lanes.RequestEnhance();
+        laneStrip.Controls.AddRange(new Control[]
+            { bLoad, bA, bB, bM, bC, bR, bX, bE, bH, laneInfo });
+        lanesBox.Controls.Add(laneStrip);
+        laneStrip.BringToFront();
+        _lanes.StatusSink = s => laneInfo.Text = s;
         var canvasBox = new TitledGroupBox { Text = "Spectral Canvas", Dock = DockStyle.Fill };
         _canvas.Dock = DockStyle.Fill;
         canvasBox.Controls.Add(_canvas);
