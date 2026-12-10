@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -1242,6 +1243,7 @@ public partial class Form1 : Form
             _inspector.AppendAudit("timeline pins cleared");
         };
         _lanes.SeekRequested += sec => _player?.TrySeek(TimeSpan.FromSeconds(sec));
+        _lanes.ExtractRegionRequested += ExtractPinRegion;
         _lanes.Notify += s => _status.Text = s;
         _lanes.LanesChanged += () =>
         {
@@ -1331,6 +1333,82 @@ public partial class Form1 : Form
             _status.Text = $"Drift compensated ({ppm:+0.0000} ppm) — lane realigned";
         }
         catch (Exception exx) { _status.Text = $"Compensation failed: {exx.Message}"; }
+    }
+
+    /// <summary>Extracts the EXHIBIT-lane pin region to a standalone WAV
+    /// with a provenance sidecar (parent hash, frame-accurate range,
+    /// context), logs it, then loads the extract as the working exhibit —
+    /// the original stays sealed on disk.</summary>
+    private async void ExtractPinRegion(double startSec, double endSec)
+    {
+        if (_exhibit == null) return;
+        _status.Text = "Extracting pinned region…";
+        try
+        {
+            string dir = Path.Combine(Path.GetDirectoryName(_exhibit.SourcePath)!,
+                ".clarityforge", "extracts");
+            Directory.CreateDirectory(dir);
+            string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            string outPath = Path.Combine(dir,
+                $"{Path.GetFileNameWithoutExtension(_exhibit.FileName)}_{startSec:F2}-{endSec:F2}s_{stamp}.wav");
+            await _exhibit.ExportRegionAsync(outPath, startSec, endSec);
+
+            // frame-accurate region bounds (same clamp as ExportRegionAsync)
+            int sr = _exhibit.SampleRate, ch = _exhibit.Channels;
+            long sFrame = Math.Clamp((long)(startSec * sr), 0, _exhibit.TotalFrames);
+            long eFrame = Math.Clamp((long)(endSec * sr), sFrame, _exhibit.TotalFrames);
+
+            string outHash = await Sha256FileAsync(outPath);
+            var prov = new
+            {
+                kind = "clarityforge.region-extract",
+                version = 1,
+                extractedUtc = DateTime.UtcNow.ToString("o"),
+                parent = new
+                {
+                    path = _exhibit.SourcePath,
+                    fileName = _exhibit.FileName,
+                    sha256 = _exhibit.Sha256,
+                    sampleRate = sr,
+                    channels = ch,
+                    durationSeconds = _exhibit.DurationSeconds,
+                    decoder = _exhibit.DecoderName,
+                },
+                region = new
+                {
+                    startSec, endSec,
+                    startFrame = sFrame, endFrame = eFrame,
+                    frames = eFrame - sFrame,
+                },
+                output = new { path = outPath, sha256 = outHash, format = "wav-pcm32" },
+                context = new
+                {
+                    caseId = _caseId.Text,
+                    examiner = _examiner.Text,
+                },
+            };
+            await File.WriteAllTextAsync(outPath + ".provenance.json",
+                JsonSerializer.Serialize(prov, new JsonSerializerOptions { WriteIndented = true }));
+
+            _inspector.AppendAudit($"region extract {startSec:F2}-{endSec:F2}s " +
+                $"frames {sFrame}-{eFrame} -> {outPath} sha256={outHash[..16]} " +
+                $"(parent {_exhibit.Sha256[..16]})");
+            _status.Text = $"Extract saved — loading {Path.GetFileName(outPath)} as exhibit…";
+            await LoadExhibitAsync(outPath);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"Extract failed: {ex.Message}";
+            _inspector.AppendAudit($"region extract FAILED {ex.Message}");
+        }
+    }
+
+    private static async Task<string> Sha256FileAsync(string path)
+    {
+        await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.Read, 1 << 20, FileOptions.SequentialScan | FileOptions.Asynchronous);
+        var hash = await System.Security.Cryptography.SHA256.HashDataAsync(fs);
+        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     // ================= dosimeter =================
