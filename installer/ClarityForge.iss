@@ -63,6 +63,7 @@ Source: "{#UiPublishDir}\Assets\*"; DestDir: "{app}\Assets"; Flags: ignoreversio
 Source: "{#CliPublishDir}\{#AppExeName}"; DestDir: "{app}\cli"; Flags: ignoreversion
 ; Documentation shipped with the program
 Source: "..\docs\ClarityForge-Spec-v3.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "About.txt"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "EULA.txt"; DestDir: "{app}\docs"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]

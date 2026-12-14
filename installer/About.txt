@@ -1,0 +1,56 @@
+CLARITYFORGE — AUDIO FORENSIC WORKSTATION
+Version 1.0.0 (evaluation build)
+
+WHAT IT DOES
+------------
+ClarityForge is a Windows workstation for forensic audio analysis and
+restoration. It takes damaged, degraded or suspicious audio "exhibits"
+and produces a restored working copy plus a tamper-evident forensic
+report that can be attached to a case file.
+
+The source file is never modified — all processing happens on an
+in-memory working copy, every action is recorded in a hash-chained
+audit log, and outputs carry SHA-256 provenance.
+
+KEY FEATURES
+------------
+- 18-stage restoration chain: de-clip, de-click, de-crackle, de-thump,
+  spectral repair, tone notch, de-hum, de-hiss, WPE de-reverb, voice
+  isolation, neural denoise, adaptive comb, whisper boost, bandwidth
+  extension, EQ matching, BS.1770 loudness normalisation, ambisonics,
+  speaker separation — each node individually bypassable and reorderable
+- Spectral canvas with lasso surgery, harmonic comb brush, waveform
+  overlay, playhead, anomaly markers
+- Multi-track timeline with clock-drift measurement and compensation,
+  pin-region extract/enhance with provenance sidecars
+- Forensic suite: ENF hum analysis, splice/edit-suspect detection,
+  MP3-compression forensics, synthetic-speech checks, residual bus
+  (input - output) verification, STOI intelligibility, acoustic event
+  index, speaker voiceprints
+- Blind peer-review mode with inter-examiner reliability scoring
+- Binaural spatial monitor pads, sub-harmonic ultrasonic translator,
+  listening-dose meter, shuttle/jog transport
+- Speech-to-text transcripts with word timestamps and speaker labels
+- Batch folder processing and a headless CLI for scripted runs
+- Built-in help manual with full-text search
+
+REQUIREMENTS
+------------
+Windows 10/11 (x64). Self-contained — no .NET runtime or other
+dependencies required.
+
+OUTPUTS
+-------
+Restored WAV (PCM with BWF bext + CFGR reproducibility chunks),
+.forensic.json report, .dossier.html human-readable dossier,
+residual/event/speaker artefacts — all under <exhibit>\.clarityforge\.
+
+LICENSE
+-------
+Evaluation licence — see EULA.txt. Evaluation/testing use only;
+production or casework use requires a written commercial licence.
+Full product specification: docs\ClarityForge-Spec-v3.md
+
+CONTACT
+-------
+stephenwhite688@btinternet.com
