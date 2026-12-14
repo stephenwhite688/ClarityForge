@@ -5,8 +5,6 @@
 Audio forensics and restoration workstation for Windows — built on the
 open-source **AudioForge SoundEngine**.
 
-![ClarityForge workstation](docs/ui-screenshot.png)
-
 ## What it does
 
 ClarityForge takes damaged or suspicious audio "exhibits" and produces a
