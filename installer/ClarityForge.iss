@@ -53,7 +53,7 @@ VersionInfoCopyright=Copyright (C) 2026 {#AppPublisher}
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional icons:"
+Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional icons:"; Flags: checkedonce
 
 [Files]
 ; Workstation UI (single-file self-contained exe + icon assets)

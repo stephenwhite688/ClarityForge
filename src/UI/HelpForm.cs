@@ -79,6 +79,7 @@ public sealed class HelpForm : Form
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Color.FromArgb(24, 25, 30);
         ForeColor = Color.Gainsboro;
+        AppIcon.Apply(this);
         ShowInTaskbar = true;
 
         BuildLayout();

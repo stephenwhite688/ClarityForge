@@ -168,6 +168,7 @@ public partial class Form1 : Form
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(24, 25, 30);
         ForeColor = Color.Gainsboro;
+        AppIcon.Apply(this);
 
         BuildLayout();
         ApplyDarkTheme();
