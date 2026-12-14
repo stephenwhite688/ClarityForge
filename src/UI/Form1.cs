@@ -133,6 +133,8 @@ public partial class Form1 : Form
     private readonly Dictionary<Control, PopOutState> _popouts = new();
     private readonly ComboBox _taskPreset = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
     private readonly CheckBox _lockCheck = new() { Text = "LOCK", AutoSize = true };
+    private readonly Button _helpButton = new() { Text = "HELP", AutoSize = true };
+    private HelpForm? _helpForm;
 
     private static readonly (string Key, string Title)[] ChainDefs =
     {
@@ -478,6 +480,13 @@ public partial class Form1 : Form
             _inspector.AppendAudit($"controls {(locked ? "locked" : "unlocked")}");
         };
         strip.Controls.Add(_lockCheck);
+        _helpButton.Click += (_, _) =>
+        {
+            if (_helpForm is { IsDisposed: false }) { _helpForm.Activate(); return; }
+            _helpForm = new HelpForm();
+            _helpForm.Show(this);
+        };
+        strip.Controls.Add(_helpButton);
         strip.Controls.Add(new Label
         {
             Text = "shuttle: J/L (Shift=¼×/4×, Ctrl=0.05×/8× varispeed), K pause",
@@ -542,6 +551,7 @@ public partial class Form1 : Form
         _tip.SetToolTip(_reportButton, "Show the forensic report in the inspector");
         _tip.SetToolTip(_inspectButton, "Show / hide the inspector panel (audit, params, transcript, presets)");
         _tip.SetToolTip(_lockCheck, "Forensic lock — disable chain & inspector edits");
+        _tip.SetToolTip(_helpButton, "User manual — chapters, full-text search, about");
         _tip.SetToolTip(_taskPreset, "Task presets — rearrange panels for common workflows");
         _tip.SetToolTip(_hpProfile, "Headphone compensation profile — adjusts calibration offset");
         _tip.SetToolTip(_stretchCheck, "WSOLA time-stretch — preserve pitch while changing duration");
