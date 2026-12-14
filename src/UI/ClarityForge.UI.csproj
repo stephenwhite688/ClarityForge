@@ -8,6 +8,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>ClarityForge.UI</RootNamespace>
     <AssemblyName>ClarityForge</AssemblyName>
+    <Version>1.0.0</Version>
+    <Product>ClarityForge</Product>
+    <Company>Stephen White</Company>
     <ApplicationIcon>Assets\Main\clarityforge.ico</ApplicationIcon>
   </PropertyGroup>
 

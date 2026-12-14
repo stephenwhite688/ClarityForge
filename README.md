@@ -40,6 +40,16 @@ wheel-zoom/pan/lasso selection (attenuate, capture noise print, inspect),
 node-graph chain editor, tabbed forensic inspector, in-app transport with
 residual A/B monitoring, and batch folder processing.
 
+## Installation (end users)
+
+`installer\Output\ClarityForge-Setup-1.0.0.exe` — Inno Setup installer:
+license agreement, install-directory choice, Start Menu/desktop
+shortcuts, uninstaller. Installs the self-contained workstation UI
+(`ClarityForge.exe`), the headless CLI (`cli\ClarityForge.exe`) and
+docs. No .NET runtime required. See
+[`docs/ClarityForge-Spec-v3.md`](docs/ClarityForge-Spec-v3.md) for the
+full product specification. Rebuild with `installer\publish.ps1`.
+
 ## Build
 
 Requires the .NET 10 SDK on Windows and the AudioForge SoundEngine

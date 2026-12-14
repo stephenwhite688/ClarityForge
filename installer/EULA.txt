@@ -1,0 +1,100 @@
+CLARITYFORGE EVALUATION LICENSE AGREEMENT
+=========================================
+
+Copyright (c) 2026 Stephen White. All rights reserved.
+
+This License Agreement ("Agreement") is a legal agreement between you
+(the "Licensee") and Stephen White ("Licensor") for the ClarityForge
+software product, including its executable programs, documentation,
+and associated files (collectively, the "Software").
+
+By installing, copying, or otherwise using the Software, you agree to
+be bound by the terms of this Agreement. If you do not agree, do not
+install or use the Software.
+
+1. GRANT OF LICENSE
+
+   Licensor grants Licensee a non-exclusive, non-transferable,
+   royalty-free license to install and use the Software for
+   evaluation and testing purposes only, on computers you own or
+   control.
+
+2. EVALUATION-ONLY USE
+
+   This is an evaluation build. The Software is provided for
+   assessment, testing, and non-production evaluation. Use of the
+   Software in active casework, litigation support, broadcast, or any
+   other production or revenue-generating purpose requires a separate
+   written commercial license from Licensor.
+
+   Outputs produced by the Software (restored audio, forensic
+   reports, dossiers, logs) are provided for evaluation purposes and
+   must not be represented as certified forensic results unless
+   independently verified by a qualified examiner.
+
+3. OWNERSHIP
+
+   The Software is licensed, not sold. Licensor retains all right,
+   title, and interest in and to the Software, including all
+   intellectual property rights. This Agreement grants no rights to
+   patents, trademarks, or other intellectual property except as
+   expressly stated.
+
+4. RESTRICTIONS
+
+   Licensee shall not:
+     a) modify, adapt, translate, or create derivative works of the
+        Software;
+     b) reverse engineer, decompile, or disassemble the Software,
+        except to the extent such restriction is prohibited by
+        applicable law;
+     c) remove or alter any proprietary notices or labels;
+     d) rent, lease, lend, sell, sublicense, or otherwise transfer the
+        Software;
+     e) use the Software to develop a competing product;
+     f) redistribute the Software or any portion thereof.
+
+5. THIRD-PARTY COMPONENTS
+
+   The Software incorporates third-party open-source components
+   distributed under their own licenses, including (but not limited
+   to) the AudioForge SoundEngine, libFLAC, libfaad2, NAudio, NVorbis,
+   NLayer and others. Those components remain subject to their
+   respective license terms, which are included with the Software or
+   available from their respective projects. Nothing in this Agreement
+   restricts rights granted by those licenses.
+
+6. NO WARRANTY
+
+   THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT
+   WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+   TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+   PURPOSE, AND NON-INFRINGEMENT. LICENSOR DOES NOT WARRANT THAT THE
+   SOFTWARE WILL BE UNINTERRUPTED, ERROR-FREE, OR THAT ITS OUTPUTS
+   WILL BE ACCURATE OR SUITABLE FOR ANY PARTICULAR PURPOSE.
+
+7. LIMITATION OF LIABILITY
+
+   TO THE MAXIMUM EXTENT PERMITTED BY LAW, IN NO EVENT SHALL LICENSOR
+   BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR
+   PUNITIVE DAMAGES, OR ANY LOSS OF PROFITS, DATA, OR GOODWILL,
+   ARISING OUT OF OR RELATING TO THE SOFTWARE OR THIS AGREEMENT, EVEN
+   IF LICENSOR HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+   LICENSOR'S TOTAL LIABILITY SHALL NOT EXCEED THE AMOUNT PAID BY
+   LICENSEE FOR THE SOFTWARE (WHICH, FOR THIS EVALUATION LICENSE, IS
+   ZERO).
+
+8. TERMINATION
+
+   This Agreement is effective until terminated. Licensor may terminate
+   it immediately if Licensee breaches any term. Upon termination,
+   Licensee shall cease all use of the Software and destroy all copies.
+
+9. GOVERNING LAW
+
+   This Agreement is governed by the laws of the jurisdiction in which
+   Licensor resides, without regard to conflict-of-law principles.
+
+10. CONTACT
+
+    Questions about licensing: stephenwhite688@btinternet.com

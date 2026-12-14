@@ -44,3 +44,6 @@ artifacts/
 Thumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+
+# Installer build artifacts
+installer/Output/
