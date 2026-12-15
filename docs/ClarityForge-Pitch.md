@@ -63,14 +63,14 @@ A full processor chain covering the classic forensic restoration workflow:
 
 | Project | Repository |
 |---|---|
-| **ClarityForge** (this product) | https://github.com/stephenwhite688/ClarityForge |
-| AudioForge SoundEngine (audio engine, submodule) | https://github.com/stephenwhite688/AudioForge-SoundEngine |
-| MusicForge (the music app the engine was built for) | https://github.com/stephenwhite688/Music-Forge |
+| **ClarityForge** (this product) | [github.com/stephenwhite688/ClarityForge](https://github.com/stephenwhite688/ClarityForge) |
+| AudioForge SoundEngine (audio engine, submodule) | [github.com/stephenwhite688/AudioForge-SoundEngine](https://github.com/stephenwhite688/AudioForge-SoundEngine) |
+| MusicForge (the music app the engine was built for) | [github.com/stephenwhite688/Music-Forge](https://github.com/stephenwhite688/Music-Forge) |
 
 ## Get it
 
 **Download the installer:**
-https://github.com/stephenwhite688/ClarityForge/releases/tag/v1.0.1
+[github.com/stephenwhite688/ClarityForge/releases/tag/v1.0.1](https://github.com/stephenwhite688/ClarityForge/releases/tag/v1.0.1)
 
 `ClarityForge-Setup-1.0.1.exe` — self-contained Windows installer. No .NET
 runtime required. Includes the licence agreement, install-directory choice,
