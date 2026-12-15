@@ -65,6 +65,7 @@ public sealed class SpectralCanvas : Control
     // ENF (mains hum) lane along the bottom of the plot
     private EnfReport? _enf;
     private const int EnfLaneHeight = 46;
+    private const int TagStripH = 20;   // top band reserved for the SPECTROGRAM tag
 
     private static readonly Color BgColor = Color.FromArgb(13, 14, 18);
     private static readonly Color WaveColor = Color.FromArgb(80, 200, 255);
@@ -188,8 +189,9 @@ public sealed class SpectralCanvas : Control
     private Rectangle PlotRect()
     {
         // leave 46 px left for freq axis, 30 px bottom for time ruler,
-        // plus the ENF lane strip when a usable hum lock exists
-        return new Rectangle(46, 4, Math.Max(10, Width - 50),
+        // plus the ENF lane strip when a usable hum lock exists.
+        // Top starts below the tag band so no data renders under labels.
+        return new Rectangle(46, 4 + TagStripH, Math.Max(10, Width - 50),
             Math.Max(10, Height - 30 - (_enf != null ? EnfLaneHeight : 0)));
     }
 
@@ -275,14 +277,26 @@ public sealed class SpectralCanvas : Control
             g.DrawPath(pen, path);
         }
 
-        // anomaly markers (top edge flags)
+        // anomaly markers — symbol only (✂ splice / ≈ suspect), no text;
+        // other markers get a small diamond so nothing covers the spectrogram
+        using var flagFont = new Font(Font, FontStyle.Bold);
         foreach (var (sec, label, color) in _markers)
         {
             if (sec < _viewStart || sec > _viewStart + _viewDuration) continue;
             int x = SecToX(sec);
-            using var pen = new Pen(color, 2f);
-            g.DrawLine(pen, x, r.Top, x, r.Top + 14);
-            TextRenderer.DrawText(g, label, Font, new Point(x + 3, r.Top + 1), color);
+            if (label.Length > 0 && (label[0] == '✂' || label[0] == '≈'))
+            {
+                TextRenderer.DrawText(g, label[..1], flagFont,
+                    new Point(x - 5, r.Top + 1), color);
+            }
+            else
+            {
+                using var pen = new Pen(color, 1.6f);
+                g.DrawLine(pen, x, r.Top + 2, x + 4, r.Top + 7);
+                g.DrawLine(pen, x + 4, r.Top + 7, x, r.Top + 12);
+                g.DrawLine(pen, x, r.Top + 12, x - 4, r.Top + 7);
+                g.DrawLine(pen, x - 4, r.Top + 7, x, r.Top + 2);
+            }
         }
 
         // playhead
@@ -353,10 +367,19 @@ public sealed class SpectralCanvas : Control
         using var dim = new SolidBrush(Color.FromArgb(120, 8, 10, 14));
         g.FillRectangle(dim, wr);
 
-        int midY = wr.Top + waveH / 2;
+        // label band across the top of the strip — waveform draws below it
+        // so the tag never covers peaks
+        int tagH = Math.Min(16, wr.Height / 2);
+        var dataWr = new Rectangle(wr.Left, wr.Top + tagH, wr.Width, wr.Height - tagH);
+        using (var sep = new Pen(Color.FromArgb(50, WaveColor)))
+            g.DrawLine(sep, wr.Left, dataWr.Top, wr.Right, dataWr.Top);
+        TextRenderer.DrawText(g, "WAVEFORM", new Font(Font, FontStyle.Bold),
+            new Point(wr.Left + 4, wr.Top + 2), WaveColor, Color.FromArgb(13, 14, 18));
+
+        int midY = dataWr.Top + dataWr.Height / 2;
         using var pen = new Pen(WaveColor, 1f);
         pen.StartCap = LineCap.Round;
-        int amp = waveH / 2 - 2;
+        int amp = dataWr.Height / 2 - 2;
         int ch = _exhibit.Channels;
         for (int x = 0; x < wr.Width; x++)
         {
@@ -384,8 +407,6 @@ public sealed class SpectralCanvas : Control
         }
         using var edge = new Pen(Color.FromArgb(60, WaveColor));
         g.DrawRectangle(edge, wr);
-        TextRenderer.DrawText(g, "WAVEFORM", new Font(Font, FontStyle.Bold),
-            new Point(wr.Left + 4, wr.Top + 3), WaveColor, Color.FromArgb(13, 14, 18));
     }
 
     private void DrawAxes(Graphics g, Rectangle r)
@@ -434,28 +455,33 @@ public sealed class SpectralCanvas : Control
         using var edge = new Pen(Color.FromArgb(60, 90, 110));
         g.DrawRectangle(edge, lr);
 
-        var tr = _enf!.Trace;
-        if (tr.Count < 2) return;
+        // top band holds the tag + stats — the hum trace renders below it
+        // so labels never cover the trace
+        const int tagH = 16;
+        var traceR = new Rectangle(lr.Left, lr.Top + tagH, lr.Width, lr.Height - tagH);
 
-        double t0 = tr[0].TimeSeconds, t1 = tr[^1].TimeSeconds;
+        var trace = _enf!.Trace;
+        if (trace.Count < 2) return;
+
+        double t0 = trace[0].TimeSeconds, t1 = trace[^1].TimeSeconds;
         double span = Math.Max(1e-6, t1 - t0);
         double meanF = _enf.MeanFrequencyHz;
 
         // amplitude → filled curve (normalised to trace peak)
         double peakA = 0;
-        foreach (var p in tr) if (p.Amplitude > peakA) peakA = p.Amplitude;
+        foreach (var p in trace) if (p.Amplitude > peakA) peakA = p.Amplitude;
         if (peakA <= 0) peakA = 1;
-        var ampPts = new List<Point>(tr.Count);
-        var freqPts = new List<Point>(tr.Count);
-        foreach (var p in tr)
+        var ampPts = new List<Point>(trace.Count);
+        var freqPts = new List<Point>(trace.Count);
+        foreach (var p in trace)
         {
             if (p.TimeSeconds < _viewStart || p.TimeSeconds > _viewStart + _viewDuration) continue;
             int x = SecToX(p.TimeSeconds);
-            int yAmp = lr.Bottom - 2 - (int)Math.Clamp(p.Amplitude / peakA, 0, 1) * (lr.Height / 2);
+            int yAmp = traceR.Bottom - 2 - (int)Math.Clamp(p.Amplitude / peakA, 0, 1) * (traceR.Height / 2);
             ampPts.Add(new Point(x, yAmp));
             // freq deviation ±0.5 Hz around mean → mid-band
             double dev = Math.Clamp((p.FrequencyHz - meanF) / 0.5, -1, 1);
-            int yF = lr.Top + lr.Height / 2 - (int)(dev * (lr.Height / 2 - 3));
+            int yF = traceR.Top + traceR.Height / 2 - (int)(dev * (traceR.Height / 2 - 3));
             freqPts.Add(new Point(x, yF));
         }
         if (ampPts.Count > 1)
@@ -463,7 +489,7 @@ public sealed class SpectralCanvas : Control
             using var ampPen = new Pen(Color.FromArgb(90, 220, 130), 1f);
             g.DrawLines(ampPen, ampPts.ToArray());
             using var fill = new SolidBrush(Color.FromArgb(30, 220, 130));
-            var fillPts = new List<Point>(ampPts) { new Point(ampPts[^1].X, lr.Bottom), new Point(ampPts[0].X, lr.Bottom) };
+            var fillPts = new List<Point>(ampPts) { new Point(ampPts[^1].X, traceR.Bottom), new Point(ampPts[0].X, traceR.Bottom) };
             g.FillPolygon(fill, fillPts.ToArray());
         }
         if (freqPts.Count > 1)
@@ -476,11 +502,11 @@ public sealed class SpectralCanvas : Control
         using var spPen = new Pen(Color.FromArgb(230, 80, 80), 1.6f);
         foreach (int idx in _enf.SpliceSuspects)
         {
-            if (idx < 0 || idx >= tr.Count) continue;
-            double sec = tr[idx].TimeSeconds;
+            if (idx < 0 || idx >= trace.Count) continue;
+            double sec = trace[idx].TimeSeconds;
             if (sec < _viewStart || sec > _viewStart + _viewDuration) continue;
             int x = SecToX(sec);
-            g.DrawLine(spPen, x, lr.Top, x, lr.Bottom);
+            g.DrawLine(spPen, x, traceR.Top, x, traceR.Bottom);
         }
 
         // strip label — bold "ENF" tag like the other strips, stats alongside
@@ -490,7 +516,7 @@ public sealed class SpectralCanvas : Control
         string lbl = $"{_enf.GridHz:F0} Hz grid · {meanF:F3} Hz · σ {_enf.FrequencyStdHz * 1000:F0} mHz"
             + $" · lock {_enf.LockConfidence:P0} · conf {_enf.Confidence:F2}"
             + (_enf.SpliceSuspects.Count > 0 ? $" · {_enf.SpliceSuspects.Count} splice suspect(s)" : "");
-        TextRenderer.DrawText(g, lbl, Font, new Point(lr.Left + 48, lr.Top + 4), Color.FromArgb(140, 190, 160));
+        TextRenderer.DrawText(g, lbl, Font, new Point(lr.Left + 48, lr.Top + 2), Color.FromArgb(140, 190, 160));
     }
 
     /// <summary>Small name tags identifying the spectrogram plot and the time
@@ -499,8 +525,9 @@ public sealed class SpectralCanvas : Control
     {
         var f = new Font(Font, FontStyle.Bold);
         var back = Color.FromArgb(13, 14, 18);
+        // tag band above the plot — no spectrogram data renders under it
         TextRenderer.DrawText(g, "SPECTROGRAM", f,
-            new Point(r.Left + 4, r.Top + 3), Color.FromArgb(170, 190, 235), back);
+            new Point(r.Left, 4), Color.FromArgb(170, 190, 235), back);
         int tickY = _enf != null ? Height - 24 : r.Bottom;
         TextRenderer.DrawText(g, "TIME", f,
             new Point(4, tickY + 3), Color.FromArgb(165, 172, 185), back);

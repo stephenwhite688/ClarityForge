@@ -326,18 +326,22 @@ public sealed class TimelineLanes : Control
                 g.FillRectangle(bg, row);
             g.DrawLine(GridPen, 0, y0 + LaneH - 1, Width, y0 + LaneH - 1);
 
+            // lane label metrics first — the waveform leaves the label
+            // chip's footprint clear so text never covers peak data
+            string drift = lane.DriftPpm is { } p ? $"  {p:+0.000;-0.000} ppm" : "";
+            string comp = lane.CompK != 1.0 ? $"  ×{lane.CompK:F6}" : "";
+            string lbl = $"{lane.Name}{drift}{comp}";
+            var lsz = TextRenderer.MeasureText(lbl, Font);
+            int chipRight = 14 + lsz.Width;
+
             // waveform across the shared plot extent
-            DrawLaneWave(g, lane, plotL, y0 + 2, plotW, LaneH - 5, vS, vSpan);
+            DrawLaneWave(g, lane, plotL, y0 + 2, plotW, LaneH - 5, vS, vSpan, chipRight);
 
             // pins: A green, B orange — positioned at file-time × CompK + offset
             DrawPin(g, lane, lane.PinA, plotL, plotW, y0, LaneH, Color.FromArgb(90, 220, 120), "A", vS, vSpan);
             DrawPin(g, lane, lane.PinB, plotL, plotW, y0, LaneH, Color.FromArgb(255, 170, 80), "B", vS, vSpan);
 
             // lane label last — dark chip keeps it readable over the waveform
-            string drift = lane.DriftPpm is { } p ? $"  {p:+0.000;-0.000} ppm" : "";
-            string comp = lane.CompK != 1.0 ? $"  ×{lane.CompK:F6}" : "";
-            string lbl = $"{lane.Name}{drift}{comp}";
-            var lsz = TextRenderer.MeasureText(lbl, Font);
             using (var lb = new SolidBrush(Color.FromArgb(13, 14, 18)))
                 g.FillRectangle(lb, new Rectangle(6, y0 + 4, lsz.Width + 8, lsz.Height + 2));
             TextRenderer.DrawText(g, lbl, Font, new Point(10, y0 + 5),
@@ -361,7 +365,7 @@ public sealed class TimelineLanes : Control
     }
 
     private void DrawLaneWave(Graphics g, Lane lane, int x0, int y0, int w, int h,
-        double vS, double vSpan)
+        double vS, double vSpan, int clearLeft = 0)
     {
         if (lane.Peaks.Length < 2 || lane.PeakBins <= 0) return;
         double dur = Math.Max(0.001, lane.DisplayDurationSec);
@@ -371,6 +375,8 @@ public sealed class TimelineLanes : Control
             ? Color.FromArgb(90, 160, 220) : Color.FromArgb(140, 190, 140));
         for (int px = 0; px < w; px++)
         {
+            int sx = x0 + px;
+            if (sx < clearLeft) continue;   // reserved for the lane label chip
             double exhT = vS + (double)px / w * vSpan;
             double dispT = exhT - lane.OffsetSec;          // display-domain time
             if (dispT < 0 || dispT >= dur) continue;
@@ -378,7 +384,7 @@ public sealed class TimelineLanes : Control
             float mn = lane.Peaks[bin * 2], mx = lane.Peaks[bin * 2 + 1];
             int yTop = mid - (int)(mx * amp);
             int yBot = mid - (int)(mn * amp);
-            g.DrawLine(pen, x0 + px, yTop, x0 + px, Math.Max(yTop + 1, yBot));
+            g.DrawLine(pen, sx, yTop, sx, Math.Max(yTop + 1, yBot));
         }
     }
 
