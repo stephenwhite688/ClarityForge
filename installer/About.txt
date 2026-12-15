@@ -1,5 +1,5 @@
 CLARITYFORGE — AUDIO FORENSIC WORKSTATION
-Version 1.0.0 (evaluation build)
+Version 1.0.1 (evaluation build)
 
 WHAT IT DOES
 ------------

@@ -8,7 +8,7 @@
 ; Output: installer\Output\ClarityForge-Setup-1.0.0.exe
 
 #define AppName      "ClarityForge"
-#define AppVersion   "1.0.0"
+#define AppVersion   "1.0.1"
 #define AppPublisher "Stephen White"
 #define AppComments  "Audio forensic analysis and restoration workstation"
 #define AppExeName   "ClarityForge.exe"

@@ -35,7 +35,9 @@ try {
     if (Test-Path $iscc) {
         & $iscc "installer\ClarityForge.iss"
         if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
-        Write-Host "Installer: installer\Output\ClarityForge-Setup-1.0.0.exe"
+        Get-ChildItem "installer\Output\ClarityForge-Setup-*.exe" |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1 |
+            ForEach-Object { Write-Host "Installer: $($_.FullName)" }
     } else {
         Write-Warning "ISCC not found - publishes ready, compile installer manually"
     }
